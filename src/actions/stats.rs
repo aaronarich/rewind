@@ -1,6 +1,7 @@
+use laravel::cache;
 use laravel::db;
 use laravel::time::{Dates, Timestamp, ToSpan};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatsRange {
@@ -46,13 +47,13 @@ impl StatsRange {
     }
 }
 
-#[derive(Debug, Clone, Serialize, db::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
 pub struct RankedArtist {
     pub artist_name: String,
     pub plays: i64,
 }
 
-#[derive(Debug, Clone, Serialize, db::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
 pub struct RankedTrack {
     pub artist_name: String,
     pub track_name: String,
@@ -61,7 +62,7 @@ pub struct RankedTrack {
     pub plays: i64,
 }
 
-#[derive(Debug, Clone, Serialize, db::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
 pub struct RankedAlbum {
     pub artist_name: String,
     pub release_name: String,
@@ -69,9 +70,9 @@ pub struct RankedAlbum {
     pub plays: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListeningStats {
-    pub range: &'static str,
+    pub range: String,
     pub total_listens: i64,
     pub unique_artists: i64,
     pub unique_tracks: i64,
@@ -87,6 +88,13 @@ struct TotalsRow {
     unique_artists: i64,
     unique_tracks: i64,
     total_listening_ms: i64,
+}
+
+pub async fn compute_stats_cached(user_id: i64, range: StatsRange, limit: i64) -> laravel::Result<ListeningStats> {
+    let limit = limit.clamp(1, 50);
+    let key = format!("stats:v1:{user_id}:{}:{limit}", range.as_str());
+
+    cache::remember(&key, 45.seconds(), async || compute_stats(user_id, range, limit).await).await
 }
 
 pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> laravel::Result<ListeningStats> {
@@ -197,7 +205,7 @@ pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> larav
     });
 
     Ok(ListeningStats {
-        range: range.as_str(),
+        range: range.as_str().to_owned(),
         total_listens: totals.total_listens,
         unique_artists: totals.unique_artists,
         unique_tracks: totals.unique_tracks,

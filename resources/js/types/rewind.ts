@@ -69,6 +69,7 @@ export interface ApiTokenSummary {
 export interface SpotifyStatus {
     configured: boolean;
     connected: boolean;
+    needs_reauth: boolean;
     display_name: string | null;
     last_synced_at: string | null;
     last_error: string | null;

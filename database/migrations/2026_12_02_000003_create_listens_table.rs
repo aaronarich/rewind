@@ -17,9 +17,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.json("raw_payload").nullable();
             table.timestamps();
 
-            table.unique(["user_id", "played_at", "track_name"]);
+            table.unique(["user_id", "played_at", "artist_name", "track_name"]);
             table.index(["user_id", "played_at"]);
             table.index(["user_id", "artist_name"]);
+            table.index(["user_id", "isrc", "played_at"]);
         })
         .await
 }

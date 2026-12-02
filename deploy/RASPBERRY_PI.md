@@ -26,13 +26,18 @@ The binary will be at `target/aarch64-unknown-linux-gnu/release/rewind`.
 
 ```sh
 sudo useradd --system --create-home --home-dir /opt/rewind --shell /usr/sbin/nologin rewind
-sudo mkdir -p /opt/rewind/{database,storage/app,storage/logs,storage/backups}
+sudo mkdir -p /opt/rewind/{database,deploy,resources,storage/app,storage/logs,storage/backups}
 
-# Copy binary + static assets + views
+# Copy binary, built frontend assets, root views, backup script, and env template
 sudo cp target/release/rewind /opt/rewind/rewind
-sudo cp -r public resources/views /opt/rewind/
+sudo cp -r public /opt/rewind/public
+sudo cp -r resources/views /opt/rewind/resources/views
+sudo cp deploy/backup-sqlite.sh /opt/rewind/deploy/backup-sqlite.sh
 sudo cp .env.example /opt/rewind/.env
+
 sudo chown -R rewind:rewind /opt/rewind
+sudo chmod 750 /opt/rewind/deploy/backup-sqlite.sh
+sudo chmod 600 /opt/rewind/.env
 ```
 
 Edit `/opt/rewind/.env`:
@@ -41,13 +46,14 @@ APP_NAME=Rewind
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://rewind.yourdomain.com
-PORT=8000
+SERVER_PORT=8000
 
 DB_CONNECTION=sqlite
 DATABASE_URL=sqlite://database/database.sqlite?mode=rwc
 
-# Optional: lock registration after creating your personal account
-ALLOW_REGISTRATION=true
+# Keep public registration closed; create your personal account via CLI below
+ALLOW_REGISTRATION=false
+SESSION_ENCRYPT=true
 
 # Optional: Spotify Web API credentials (https://developer.spotify.com/dashboard)
 SPOTIFY_CLIENT_ID=
@@ -55,13 +61,11 @@ SPOTIFY_CLIENT_SECRET=
 SPOTIFY_REDIRECT_URI="https://rewind.yourdomain.com/connections/spotify/callback"
 ```
 
-Generate the app key and run migrations:
+Generate the app key, run migrations, and create your account from `/opt/rewind`:
 ```sh
-sudo -u rewind /opt/rewind/rewind key:generate
-sudo -u rewind /opt/rewind/rewind migrate --force
+sudo -u rewind sh -c 'cd /opt/rewind && ./rewind key:generate && ./rewind migrate --force'
+sudo -u rewind sh -c 'cd /opt/rewind && ./rewind rewind:create-user "Your Name" yourusername you@example.com'
 ```
-
-*(Tip: Once you've registered your own user account in the browser, set `ALLOW_REGISTRATION=false` in `/opt/rewind/.env` and restart `rewind.service` so nobody else can sign up.)*
 
 ## 3. Enable systemd Services
 
@@ -86,16 +90,16 @@ No port forwarding or dynamic DNS needed:
 
 1. Install `cloudflared` on the Pi ([Cloudflare docs](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)).
 2. In **Cloudflare Zero Trust → Networks → Tunnels**, create a tunnel and point `rewind.yourdomain.com` → `http://localhost:8000`.
-3. Optional: add a Cloudflare **Cache Rule** for `rewind.yourdomain.com/api/users/*` respecting origin `Cache-Control` headers (Rewind sets `public, max-age=30` on public read endpoints), so traffic to your personal website is served from Cloudflare's edge instead of your Pi.
+3. Rewind trusts local loopback proxies (`127.0.0.1`, `::1`) out of the box so `cloudflared`'s `X-Forwarded-For` header preserves real client IPs for rate limiting.
+4. Optional: add a Cloudflare **Cache Rule** for `rewind.yourdomain.com/api/users/*` respecting origin `Cache-Control` headers (Rewind sets `public, max-age=30` and also caches stats server-side for 45 seconds).
 
 ## 5. Automated SQLite Backups
 
-SD cards can fail—schedule a daily online backup (safe with WAL mode):
-```sh
-sudo chmod +x /opt/rewind/deploy/backup-sqlite.sh
-```
-Add to root or `rewind` crontab (`sudo crontab -u rewind -e`):
+SD cards can fail—schedule a daily online backup (SQLite WAL mode is enabled automatically):
+
+Add to the `rewind` user's crontab (`sudo crontab -u rewind -e`):
 ```cron
 0 4 * * * /opt/rewind/deploy/backup-sqlite.sh /opt/rewind/database/database.sqlite /opt/rewind/storage/backups
 ```
-Optionally sync `/opt/rewind/storage/backups` to a free Cloudflare R2 bucket (10 GB free) or Backblaze B2 with `rclone`.
+
+Each backup is written with `0600` permissions, verified with `PRAGMA integrity_check`, and rotated after 14 days. Optionally sync `/opt/rewind/storage/backups` to a free Cloudflare R2 bucket (10 GB free) or Backblaze B2 with `rclone`.

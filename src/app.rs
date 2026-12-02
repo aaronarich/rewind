@@ -22,6 +22,9 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            // Trust local loopback reverse proxies (e.g. cloudflared on the Raspberry Pi).
+            middleware.trust_proxies(["127.0.0.1", "::1"]);
+
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

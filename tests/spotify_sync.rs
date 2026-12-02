@@ -1,7 +1,9 @@
+use app::console::import_spotify::{SpotifyExtendedEntry, import_spotify_entries};
 use app::jobs::SyncSpotifyConnection;
-use app::models::{Listen, NowPlaying, SpotifyConnection, User};
+use app::models::{Listen, NowPlaying, NowPlayingTrack, SpotifyConnection, User};
 use laravel::http::client;
 use laravel::model::create;
+use laravel::queue;
 use laravel::testing::prelude::*;
 
 fn app_with_spotify() -> Application {
@@ -14,7 +16,9 @@ fn app_with_spotify() -> Application {
 }
 
 #[laravel::test(app = app_with_spotify)]
-async fn spotify_sync_job_refreshes_expired_token_and_records_tracks(app: Application) -> laravel::Result<()> {
+async fn spotify_sync_job_refreshes_expired_token_records_primary_artist_and_uses_progress_ttl(
+    app: Application,
+) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
     let connection = create!(SpotifyConnection {
@@ -32,6 +36,7 @@ async fn spotify_sync_job_refreshes_expired_token_and_records_tracks(app: Applic
             "accounts.spotify.com/api/token",
             json!({
                 "access_token": "fresh-access-token",
+                "refresh_token": "rotated-refresh-token",
                 "expires_in": 3600,
                 "token_type": "Bearer"
             }),
@@ -47,7 +52,10 @@ async fn spotify_sync_job_refreshes_expired_token_and_records_tracks(app: Applic
                             "id": "track-1",
                             "name": "Everything In Its Right Place",
                             "duration_ms": 251_000,
-                            "artists": [{ "name": "Radiohead" }],
+                            "artists": [
+                                { "name": "Radiohead" },
+                                { "name": "Featured Guest" }
+                            ],
                             "album": {
                                 "name": "Kid A",
                                 "images": [{ "url": "https://img.example/kida.jpg" }]
@@ -62,11 +70,12 @@ async fn spotify_sync_job_refreshes_expired_token_and_records_tracks(app: Applic
             "api.spotify.com/v1/me/player/currently-playing",
             json!({
                 "is_playing": true,
+                "progress_ms": 240_000,
                 "currently_playing_type": "track",
                 "item": {
                     "id": "track-2",
                     "name": "Idioteque",
-                    "duration_ms": 309_000,
+                    "duration_ms": 300_000,
                     "artists": [{ "name": "Radiohead" }],
                     "album": { "name": "Kid A", "images": [] }
                 }
@@ -83,8 +92,10 @@ async fn spotify_sync_job_refreshes_expired_token_and_records_tracks(app: Applic
 
     let updated = SpotifyConnection::find_or_fail(connection.id).await?;
     assert_eq!(updated.access_token.as_str(), "fresh-access-token");
+    assert_eq!(updated.refresh_token.as_str(), "rotated-refresh-token");
     assert_eq!(updated.last_cursor_ms, Some(1_796_148_000_000));
     assert!(updated.last_synced_at.is_some());
+    assert!(!updated.needs_reauth);
     assert!(updated.last_error.is_none());
 
     let listens = Listen::query().filter(Listen::user_id.eq(user.id)).get().await?;
@@ -92,12 +103,266 @@ async fn spotify_sync_job_refreshes_expired_token_and_records_tracks(app: Applic
     assert_eq!(listens[0].artist_name, "Radiohead");
     assert_eq!(listens[0].track_name, "Everything In Its Right Place");
     assert_eq!(listens[0].isrc.as_deref(), Some("GBAYE0000602"));
-    assert_eq!(listens[0].artwork_url.as_deref(), Some("https://img.example/kida.jpg"));
 
+    // Remaining track time is 60s (300s - 240s), so it expires after 2 minutes.
     let active = NowPlaying::active_for(user.id)
         .await?
         .expect("currently playing track should be saved");
     assert_eq!(active.track_name, "Idioteque");
+
+    app.travel(2.minutes());
+    assert!(NowPlaying::active_for(user.id).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_spotify)]
+async fn spotify_sync_marks_revoked_grant_as_needs_reauth_and_stops_retrying(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let connection = create!(SpotifyConnection {
+        user: &user,
+        access_token: "expired",
+        refresh_token: "revoked-refresh",
+        expires_at: laravel::now().timestamp().minus(10.minutes()),
+        last_cursor_ms: Some(1_796_000_000_000),
+    })
+    .await?;
+
+    let http = client::fake().with(
+        "accounts.spotify.com/api/token",
+        client::response()
+            .status(400)
+            .json(json!({ "error": "invalid_grant", "secret_leak": "DO_NOT_PERSIST" })),
+    );
+
+    app.job(SyncSpotifyConnection {
+        connection_id: connection.id,
+    })
+    .await
+    .assert_failed();
+
+    let updated = SpotifyConnection::find_or_fail(connection.id).await?;
+    assert!(updated.needs_reauth);
+    assert_eq!(updated.last_cursor_ms, Some(1_796_000_000_000));
+    let last_error = updated.last_error.as_deref().unwrap_or_default();
+    assert!(last_error.contains("expired"));
+    assert!(!last_error.contains("DO_NOT_PERSIST"));
+
+    // Subsequent sync skips immediately without hitting Spotify again.
+    app.job(SyncSpotifyConnection {
+        connection_id: connection.id,
+    })
+    .await
+    .assert_succeeded();
+
+    http.assert_sent_count(1);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_spotify)]
+async fn spotify_sync_clears_spotify_now_playing_on_204_without_touching_listenbrainz(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let connection = create!(SpotifyConnection {
+        user: &user,
+        access_token: "valid-token",
+        refresh_token: "refresh-token",
+        expires_at: laravel::now().timestamp().plus(30.minutes()),
+        last_cursor_ms: Some(1_796_000_000_000),
+    })
+    .await?;
+
+    NowPlaying::set_for(
+        user.id,
+        NowPlayingTrack {
+            artist_name: "Old Spotify".to_owned(),
+            track_name: "Paused Track".to_owned(),
+            release_name: None,
+            duration_ms: Some(300_000),
+            source: "spotify".to_owned(),
+            artwork_url: None,
+        },
+    )
+    .await?;
+
+    let http = client::fake()
+        .with("api.spotify.com/v1/me/player/recently-played*", json!({ "items": [] }))
+        .with("api.spotify.com/v1/me/player/currently-playing", 204);
+
+    app.job(SyncSpotifyConnection {
+        connection_id: connection.id,
+    })
+    .await
+    .assert_succeeded();
+
+    assert!(NowPlaying::active_for(user.id).await?.is_none());
+    http.assert_sent_count(2);
+
+    // A ListenBrainz now-playing entry should NOT be cleared by Spotify's 204.
+    NowPlaying::set_for(
+        user.id,
+        NowPlayingTrack {
+            artist_name: "Bandcamp Artist".to_owned(),
+            track_name: "Web Track".to_owned(),
+            release_name: None,
+            duration_ms: Some(300_000),
+            source: "Web Scrobbler".to_owned(),
+            artwork_url: None,
+        },
+    )
+    .await?;
+
+    app.job(SyncSpotifyConnection {
+        connection_id: connection.id,
+    })
+    .await
+    .assert_succeeded();
+
+    assert_eq!(
+        NowPlaying::active_for(user.id)
+            .await?
+            .expect("ListenBrainz now-playing should remain")
+            .source,
+        "Web Scrobbler"
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_spotify)]
+async fn spotify_oauth_callback_validates_state_saves_connection_and_queues_sync(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let queue = queue::fake();
+
+    // Start OAuth flow to seed CSRF state in session.
+    let start = app.get("/connections/spotify/redirect").acting_as(&user).await;
+    start.assert_redirect();
+
+    let location = start
+        .header("location")
+        .expect("redirect should include Location header")
+        .to_owned();
+    let state = location
+        .split("state=")
+        .nth(1)
+        .expect("redirect URL should include state");
+    assert!(!state.is_empty());
+
+    // Mismatched state is rejected without saving a connection.
+    app.get("/connections/spotify/callback?code=abc&state=wrong-state")
+        .acting_as(&user)
+        .with_cookies_from(&start)
+        .await
+        .assert_redirect_to("/settings");
+    assert!(
+        SpotifyConnection::first_where(SpotifyConnection::user_id.eq(user.id))
+            .await?
+            .is_none()
+    );
+
+    // Re-initiate flow and complete happy path.
+    let start = app.get("/connections/spotify/redirect").acting_as(&user).await;
+    let state = start
+        .header("location")
+        .unwrap()
+        .split("state=")
+        .nth(1)
+        .unwrap()
+        .to_owned();
+
+    let _http = client::fake()
+        .with(
+            "accounts.spotify.com/api/token",
+            json!({
+                "access_token": "oauth-access",
+                "refresh_token": "oauth-refresh",
+                "expires_in": 3600
+            }),
+        )
+        .with(
+            "api.spotify.com/v1/me",
+            json!({ "id": "sp-42", "display_name": "Aaron Spotify" }),
+        );
+
+    app.get(format!("/connections/spotify/callback?code=good-code&state={state}"))
+        .acting_as(&user)
+        .with_cookies_from(&start)
+        .await
+        .assert_redirect_to("/settings");
+
+    let saved = SpotifyConnection::first_where(SpotifyConnection::user_id.eq(user.id))
+        .await?
+        .expect("Spotify connection should be created");
+    assert_eq!(saved.display_name.as_deref(), Some("Aaron Spotify"));
+    assert_eq!(saved.access_token.as_str(), "oauth-access");
+    assert!(!saved.needs_reauth);
+
+    queue.assert_pushed_where::<SyncSpotifyConnection>(|job| job.connection_id == saved.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn import_spotify_entries_filters_short_plays_podcasts_and_deduplicates(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let entries = vec![
+        SpotifyExtendedEntry {
+            ts: "2026-11-20T12:00:00Z".to_owned(),
+            ms_played: 240_000,
+            master_metadata_track_name: Some("Paranoid Android".to_owned()),
+            master_metadata_album_artist_name: Some("Radiohead".to_owned()),
+            master_metadata_album_album_name: Some("OK Computer".to_owned()),
+            spotify_track_uri: Some("spotify:track:6LgJvl0Xdtc73RJ1mmpotq".to_owned()),
+        },
+        // Too short (<30s) — skipped
+        SpotifyExtendedEntry {
+            ts: "2026-11-20T12:05:00Z".to_owned(),
+            ms_played: 10_000,
+            master_metadata_track_name: Some("Skipped Track".to_owned()),
+            master_metadata_album_artist_name: Some("Artist".to_owned()),
+            master_metadata_album_album_name: None,
+            spotify_track_uri: None,
+        },
+        // Podcast / null track metadata — skipped
+        SpotifyExtendedEntry {
+            ts: "2026-11-20T12:10:00Z".to_owned(),
+            ms_played: 900_000,
+            master_metadata_track_name: None,
+            master_metadata_album_artist_name: None,
+            master_metadata_album_album_name: None,
+            spotify_track_uri: None,
+        },
+    ];
+
+    let first = import_spotify_entries(user.id, entries, 30_000).await?;
+    assert_eq!(first.recorded, 1);
+    assert_eq!(first.skipped, 2);
+
+    // Re-importing the same track skips cleanly via dedup.
+    let second = import_spotify_entries(
+        user.id,
+        vec![SpotifyExtendedEntry {
+            ts: "2026-11-20T12:00:00Z".to_owned(),
+            ms_played: 240_000,
+            master_metadata_track_name: Some("Paranoid Android".to_owned()),
+            master_metadata_album_artist_name: Some("Radiohead".to_owned()),
+            master_metadata_album_album_name: Some("OK Computer".to_owned()),
+            spotify_track_uri: Some("spotify:track:6LgJvl0Xdtc73RJ1mmpotq".to_owned()),
+        }],
+        30_000,
+    )
+    .await?;
+    assert_eq!(second.recorded, 0);
+    assert_eq!(second.skipped, 1);
 
     Ok(())
 }

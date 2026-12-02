@@ -10,6 +10,7 @@ use crate::models::{ApiToken, SpotifyConnection, User};
 struct SpotifyStatusProps {
     configured: bool,
     connected: bool,
+    needs_reauth: bool,
     display_name: Option<String>,
     last_synced_at: Option<laravel::time::Timestamp>,
     last_error: Option<String>,
@@ -36,6 +37,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, spotify_config: Sect
     let spotify = SpotifyStatusProps {
         configured: spotify_config.is_configured(),
         connected: connection.is_some(),
+        needs_reauth: connection.as_ref().is_some_and(|c| c.needs_reauth),
         display_name: connection.as_ref().and_then(|c| c.display_name.clone()),
         last_synced_at: connection.as_ref().and_then(|c| c.last_synced_at),
         last_error: connection.and_then(|c| c.last_error),
@@ -56,6 +58,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, spotify_config: Sect
             tokens,
             spotify,
             endpoints,
+            public_profile => user.public_profile,
         },
     ))
 }

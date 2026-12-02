@@ -2,7 +2,7 @@ use laravel::config::Section;
 
 #[derive(Debug, Clone, Section)]
 pub struct Rewind {
-    #[env("ALLOW_REGISTRATION", default = true)]
+    #[env("ALLOW_REGISTRATION", default = false)]
     pub allow_registration: bool,
 }
 

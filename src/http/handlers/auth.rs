@@ -52,12 +52,11 @@ pub async fn login(auth: Auth<User>, form: ValidRequest<LoginInput>) -> laravel:
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", form.email, form.request().ip());
 
-    rate_limit::check(&key, limit).await??;
+    rate_limit::attempt(&key, limit).await??;
 
-    if let Err(error) = auth.attempt(&form.email, &form.password).remember(form.remember).await {
-        rate_limit::hit(&key, limit).await?;
-        return Err(error);
-    }
+    auth.attempt(&form.email, &form.password)
+        .remember(form.remember)
+        .await?;
 
     rate_limit::clear(&key).await?;
 

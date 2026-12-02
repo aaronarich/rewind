@@ -7,7 +7,6 @@ Type=oneshot
 User=rewind
 Group=rewind
 WorkingDirectory=/opt/rewind
-EnvironmentFile=/opt/rewind/.env
 ExecStart=/opt/rewind/rewind schedule:run
 NoNewPrivileges=true
 ProtectSystem=strict

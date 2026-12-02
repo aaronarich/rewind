@@ -39,14 +39,14 @@ pub async fn callback(
     Query(query): Query<SpotifyCallbackQuery>,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    if let Some(error) = query.error {
-        inertia::flash("toast", format!("Spotify authorization cancelled: {error}"))?;
-        return Ok(redirect!(settings::show));
-    }
-
     let expected_state: Option<String> = request.session()?.pull(STATE_SESSION_KEY);
     if expected_state.is_none() || expected_state != query.state {
         inertia::flash("toast", "Invalid Spotify OAuth state. Please try again.")?;
+        return Ok(redirect!(settings::show));
+    }
+
+    if query.error.is_some() {
+        inertia::flash("toast", "Spotify authorization was cancelled.")?;
         return Ok(redirect!(settings::show));
     }
 
@@ -55,13 +55,29 @@ pub async fn callback(
         return Ok(redirect!(settings::show));
     };
 
-    let tokens = spotify::exchange_code(&spotify_config, &code).await?;
+    let tokens = match spotify::exchange_code(&spotify_config, &code).await {
+        Ok(tokens) => tokens,
+        Err(error) => {
+            tracing::warn!(user_id = user.id, error = %error, "Spotify token exchange failed");
+            inertia::flash("toast", format!("Could not connect Spotify: {error}"))?;
+            return Ok(redirect!(settings::show));
+        }
+    };
+
     let Some(refresh_token) = tokens.refresh_token else {
         inertia::flash("toast", "Spotify did not return a refresh token; please reconnect.")?;
         return Ok(redirect!(settings::show));
     };
 
-    let profile = spotify::current_user_profile(&tokens.access_token).await?;
+    let profile = match spotify::current_user_profile(&tokens.access_token).await {
+        Ok(profile) => profile,
+        Err(error) => {
+            tracing::warn!(user_id = user.id, error = %error, "Spotify profile lookup failed");
+            inertia::flash("toast", format!("Could not read Spotify profile: {error}"))?;
+            return Ok(redirect!(settings::show));
+        }
+    };
+
     let expires_at = laravel::now().timestamp().plus(tokens.expires_in.max(60).seconds());
 
     let connection = SpotifyConnection::update_or_create(
@@ -73,6 +89,7 @@ pub async fn callback(
             refresh_token,
             expires_at,
             last_error: None::<String>,
+            needs_reauth: false,
             ..
         }),
     )
@@ -94,6 +111,14 @@ pub async fn sync(Authenticated(user): Authenticated<User>) -> laravel::Result<R
         inertia::flash("toast", "No Spotify account is connected.")?;
         return Ok(redirect!(settings::show));
     };
+
+    if connection.needs_reauth {
+        inertia::flash(
+            "toast",
+            "Spotify authorization expired — please reconnect your account.",
+        )?;
+        return Ok(redirect!(settings::show));
+    }
 
     SyncSpotifyConnection {
         connection_id: connection.id,

@@ -12,6 +12,8 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub username: String,
+    #[default]
+    pub public_profile: bool,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
@@ -51,5 +53,9 @@ impl UserFactory {
 
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+
+    pub fn private_profile(self) -> Self {
+        self.state(|user, _| user.public_profile(false))
     }
 }

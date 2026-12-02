@@ -1,4 +1,4 @@
-use laravel::http::client;
+use laravel::http::client::{self, Error as ClientError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -8,6 +8,24 @@ const SPOTIFY_AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
 const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing";
+
+#[derive(Debug, thiserror::Error)]
+pub enum SpotifyError {
+    #[error("{0}")]
+    Configuration(&'static str),
+    #[error("Spotify authorization expired — please reconnect your account.")]
+    AuthRevoked,
+    #[error("Spotify access token was rejected (401).")]
+    Unauthorized,
+    #[error("Spotify rate limit reached (429).")]
+    RateLimited,
+    #[error("Spotify API returned HTTP {0}.")]
+    ApiStatus(u16),
+    #[error("Could not reach Spotify API.")]
+    Network,
+    #[error("Received an unexpected response format from Spotify.")]
+    Decode,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct TokenResponse {
@@ -43,6 +61,7 @@ pub struct PlayHistoryItem {
 #[derive(Debug, Deserialize)]
 pub struct CurrentlyPlayingResponse {
     pub is_playing: bool,
+    pub progress_ms: Option<i64>,
     pub item: Option<SpotifyTrack>,
 }
 
@@ -80,16 +99,13 @@ pub struct SpotifyExternalIds {
 }
 
 impl SpotifyTrack {
+    /// Use the primary artist so live sync matches Spotify Extended Streaming History; full list stays in raw_payload.
     pub fn primary_artist(&self) -> String {
-        if self.artists.is_empty() {
-            return "Unknown Artist".to_owned();
-        }
-
         self.artists
-            .iter()
-            .map(|artist| artist.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+            .first()
+            .map(|artist| artist.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| "Unknown Artist".to_owned())
     }
 
     pub fn artwork_url(&self) -> Option<String> {
@@ -108,13 +124,7 @@ impl SpotifyTrack {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum SpotifyError {
-    #[error("{0}")]
-    Configuration(&'static str),
-}
-
-pub fn authorization_url(config: &Spotify, state: &str) -> laravel::Result<String> {
+pub fn authorization_url(config: &Spotify, state: &str) -> Result<String, SpotifyError> {
     let client_id = config
         .client_id
         .as_deref()
@@ -131,87 +141,139 @@ pub fn authorization_url(config: &Spotify, state: &str) -> laravel::Result<Strin
     ))
 }
 
-pub async fn exchange_code(config: &Spotify, code: &str) -> laravel::Result<TokenResponse> {
+pub async fn exchange_code(config: &Spotify, code: &str) -> Result<TokenResponse, SpotifyError> {
     let (client_id, client_secret) = credentials(config)?;
     let redirect_uri = config.redirect_uri();
 
-    let token: TokenResponse = client::post(SPOTIFY_TOKEN_URL)
+    let response = client::post(SPOTIFY_TOKEN_URL)
         .basic_auth(client_id, client_secret)
         .form([
             ("grant_type", "authorization_code"),
             ("code", code),
             ("redirect_uri", redirect_uri.as_str()),
         ])
-        .ensure_successful()
-        .await?
-        .json()?;
+        .await
+        .map_err(classify_client_error)?;
 
-    Ok(token)
+    if response.status() == 400 || response.status() == 401 {
+        return Err(SpotifyError::AuthRevoked);
+    }
+
+    if response.status() == 429 {
+        return Err(SpotifyError::RateLimited);
+    }
+
+    if !response.successful() {
+        return Err(SpotifyError::ApiStatus(response.status().as_u16()));
+    }
+
+    response.json().map_err(|_| SpotifyError::Decode)
 }
 
-pub async fn refresh_access_token(config: &Spotify, refresh_token: &str) -> laravel::Result<TokenResponse> {
+pub async fn refresh_access_token(config: &Spotify, refresh_token: &str) -> Result<TokenResponse, SpotifyError> {
     let (client_id, client_secret) = credentials(config)?;
 
-    let token: TokenResponse = client::post(SPOTIFY_TOKEN_URL)
+    let response = client::post(SPOTIFY_TOKEN_URL)
         .basic_auth(client_id, client_secret)
         .form([("grant_type", "refresh_token"), ("refresh_token", refresh_token)])
-        .ensure_successful()
-        .await?
-        .json()?;
+        .await
+        .map_err(classify_client_error)?;
 
-    Ok(token)
+    if response.status() == 400 || response.status() == 401 {
+        return Err(SpotifyError::AuthRevoked);
+    }
+
+    if response.status() == 429 {
+        return Err(SpotifyError::RateLimited);
+    }
+
+    if !response.successful() {
+        return Err(SpotifyError::ApiStatus(response.status().as_u16()));
+    }
+
+    response.json().map_err(|_| SpotifyError::Decode)
 }
 
-pub async fn current_user_profile(access_token: &str) -> laravel::Result<SpotifyProfile> {
-    let profile: SpotifyProfile = client::get(format!("{SPOTIFY_API_BASE}/me"))
+pub async fn current_user_profile(access_token: &str) -> Result<SpotifyProfile, SpotifyError> {
+    let response = client::get(format!("{SPOTIFY_API_BASE}/me"))
         .token(access_token)
         .accept_json()
-        .ensure_successful()
-        .await?
-        .json()?;
+        .await
+        .map_err(classify_client_error)?;
 
-    Ok(profile)
+    check_api_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
 }
 
-pub async fn recently_played(access_token: &str, after_ms: Option<i64>) -> laravel::Result<RecentlyPlayedResponse> {
+pub async fn recently_played(
+    access_token: &str,
+    after_ms: Option<i64>,
+) -> Result<RecentlyPlayedResponse, SpotifyError> {
     let mut request = client::get(format!("{SPOTIFY_API_BASE}/me/player/recently-played"))
         .token(access_token)
         .accept_json()
-        .query([("limit", "50")])
-        .ensure_successful();
+        .query([("limit", "50")]);
 
     if let Some(after) = after_ms {
         request = request.query([("after", after.to_string())]);
     }
 
-    let response: RecentlyPlayedResponse = request.await?.json()?;
+    let response = request.await.map_err(classify_client_error)?;
+    check_api_status(&response)?;
 
-    Ok(response)
+    response.json().map_err(|_| SpotifyError::Decode)
 }
 
-pub async fn currently_playing(access_token: &str) -> laravel::Result<Option<CurrentlyPlayingResponse>> {
+pub async fn currently_playing(access_token: &str) -> Result<Option<CurrentlyPlayingResponse>, SpotifyError> {
     let response = client::get(format!("{SPOTIFY_API_BASE}/me/player/currently-playing"))
         .token(access_token)
         .accept_json()
-        .await?;
+        .await
+        .map_err(classify_client_error)?;
 
     if response.status() == 204 || response.text().trim().is_empty() {
         return Ok(None);
     }
 
-    let response = response.ensure_successful()?;
+    check_api_status(&response)?;
 
-    let raw: Value = response.json()?;
+    let raw: Value = response.json().map_err(|_| SpotifyError::Decode)?;
     if raw.get("currently_playing_type").and_then(Value::as_str) == Some("episode") {
         return Ok(None);
     }
 
-    let payload: CurrentlyPlayingResponse = serde_json::from_value(raw)?;
+    let payload: CurrentlyPlayingResponse = serde_json::from_value(raw).map_err(|_| SpotifyError::Decode)?;
 
     Ok(Some(payload))
 }
 
-fn credentials(config: &Spotify) -> laravel::Result<(&str, &str)> {
+fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
+    if response.successful() {
+        return Ok(());
+    }
+
+    match response.status().as_u16() {
+        401 => Err(SpotifyError::Unauthorized),
+        429 => Err(SpotifyError::RateLimited),
+        code => Err(SpotifyError::ApiStatus(code)),
+    }
+}
+
+fn classify_client_error(error: ClientError) -> SpotifyError {
+    match error {
+        ClientError::Connection(_) => SpotifyError::Network,
+        ClientError::Status(response) => match response.status().as_u16() {
+            401 => SpotifyError::Unauthorized,
+            429 => SpotifyError::RateLimited,
+            code => SpotifyError::ApiStatus(code),
+        },
+        ClientError::Decode(_) | ClientError::Invalid(_) => SpotifyError::Decode,
+        _ => SpotifyError::Network,
+    }
+}
+
+fn credentials(config: &Spotify) -> Result<(&str, &str), SpotifyError> {
     let client_id = config
         .client_id
         .as_deref()

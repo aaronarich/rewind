@@ -8,6 +8,7 @@ interface Props {
     tokens: ApiTokenSummary[];
     spotify: SpotifyStatus;
     endpoints: EndpointUrls;
+    public_profile: boolean;
 }
 
 interface NewTokenFlash {
@@ -26,7 +27,7 @@ function isNewTokenFlash(value: unknown): value is NewTokenFlash {
     );
 }
 
-export default function Settings({ tokens, spotify, endpoints }: Props) {
+export default function Settings({ tokens, spotify, endpoints, public_profile }: Props) {
     const page = usePage();
     const rawNewToken = page.flash?.new_token;
     const newToken = isNewTokenFlash(rawNewToken) ? rawNewToken : null;
@@ -48,6 +49,10 @@ export default function Settings({ tokens, spotify, endpoints }: Props) {
 
     function disconnectSpotify() {
         router.delete('/connections/spotify', { preserveScroll: true });
+    }
+
+    function togglePublicProfile() {
+        router.patch('/settings/visibility', { public_profile: !public_profile }, { preserveScroll: true });
     }
 
     return (
@@ -165,13 +170,22 @@ export default function Settings({ tokens, spotify, endpoints }: Props) {
 
                         {spotify.connected ? (
                             <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={triggerSpotifySync}
-                                    className="cursor-pointer rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-                                >
-                                    Sync now
-                                </button>
+                                {spotify.needs_reauth ? (
+                                    <a
+                                        href="/connections/spotify/redirect"
+                                        className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-amber-400"
+                                    >
+                                        Reconnect Spotify
+                                    </a>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={triggerSpotifySync}
+                                        className="cursor-pointer rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+                                    >
+                                        Sync now
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={disconnectSpotify}
@@ -216,37 +230,59 @@ export default function Settings({ tokens, spotify, endpoints }: Props) {
                 </section>
 
                 <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-                    <h2 className="text-sm font-semibold tracking-wide text-zinc-200 uppercase">
-                        Public Personal Website API
-                    </h2>
-                    <p className="mt-1 text-xs text-zinc-400">
-                        CORS-enabled, cache-friendly JSON endpoints you can fetch directly from your personal site.
-                    </p>
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 className="text-sm font-semibold tracking-wide text-zinc-200 uppercase">
+                                Public Personal Website API
+                            </h2>
+                            <p className="mt-1 text-xs text-zinc-400">
+                                {public_profile
+                                    ? 'CORS-enabled, cache-friendly JSON endpoints you can fetch directly from your personal site.'
+                                    : 'Disabled — public API endpoints currently return 404 for your username.'}
+                            </p>
+                        </div>
 
-                    <div className="mt-4 space-y-2.5">
-                        {[
-                            { key: 'now', label: 'Now Playing', url: endpoints.public_now_playing },
-                            { key: 'recent', label: 'Recent Tracks', url: endpoints.public_recent },
-                            { key: 'stats', label: 'Listening Stats', url: endpoints.public_stats },
-                        ].map((item) => (
-                            <div
-                                key={item.key}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5"
-                            >
-                                <div className="min-w-0">
-                                    <p className="text-[11px] font-medium text-zinc-400">{item.label}</p>
-                                    <code className="block truncate font-mono text-xs text-zinc-200">{item.url}</code>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => copyText(item.key, item.url)}
-                                    className="cursor-pointer shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-                                >
-                                    {copiedKey === item.key ? 'Copied' : 'Copy'}
-                                </button>
-                            </div>
-                        ))}
+                        <button
+                            type="button"
+                            onClick={togglePublicProfile}
+                            className={`cursor-pointer rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                                public_profile
+                                    ? 'border border-zinc-700 text-zinc-200 hover:bg-zinc-800'
+                                    : 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
+                            }`}
+                        >
+                            {public_profile ? 'Make Private' : 'Enable Public API'}
+                        </button>
                     </div>
+
+                    {public_profile && (
+                        <div className="mt-4 space-y-2.5">
+                            {[
+                                { key: 'now', label: 'Now Playing', url: endpoints.public_now_playing },
+                                { key: 'recent', label: 'Recent Tracks', url: endpoints.public_recent },
+                                { key: 'stats', label: 'Listening Stats', url: endpoints.public_stats },
+                            ].map((item) => (
+                                <div
+                                    key={item.key}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-medium text-zinc-400">{item.label}</p>
+                                        <code className="block truncate font-mono text-xs text-zinc-200">
+                                            {item.url}
+                                        </code>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => copyText(item.key, item.url)}
+                                        className="cursor-pointer shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+                                    >
+                                        {copiedKey === item.key ? 'Copied' : 'Copy'}
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </section>
             </div>
         </AppLayout>

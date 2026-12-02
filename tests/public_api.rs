@@ -3,8 +3,9 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn public_api_serves_recent_listens_and_stats_for_website(app: Application) -> laravel::Result<()> {
+async fn public_api_serves_paginated_recent_stats_and_isolates_users(app: Application) -> laravel::Result<()> {
     let user = create!(User::factory() { username: "aaron" }).await?;
+    let other = create!(User::factory() { username: "other" }).await?;
     let now = laravel::now().timestamp();
 
     create!(Listen {
@@ -40,13 +41,37 @@ async fn public_api_serves_recent_listens_and_stats_for_website(app: Application
     })
     .await?;
 
-    app.get("/api/users/aaron/recent?limit=2")
+    // Another user's listens must never bleed into aaron's endpoints.
+    create!(Listen {
+        user: &other,
+        artist_name: "Other Artist",
+        track_name: "Other Track",
+        source: "spotify",
+        played_at: now.minus(1.hour()),
+    })
+    .await?;
+
+    // Case-insensitive username lookup & page 1
+    app.get("/api/users/AARON/recent?limit=2&page=1")
         .await
         .assert_ok()
         .assert_header("cache-control", "public, max-age=30, stale-while-revalidate=60")
         .assert_json_path("total", 3)
         .assert_json_path("listens.0.track", "Reckoner")
         .assert_json_path("listens.1.track", "Nude");
+
+    // Page 2
+    app.get("/api/users/aaron/recent?limit=2&page=2")
+        .await
+        .assert_ok()
+        .assert_json_path("page", 2)
+        .assert_json_path("listens.0.track", "Roygbiv");
+
+    // Out-of-bounds limit falls back cleanly to default (20)
+    app.get("/api/users/aaron/recent?limit=9999")
+        .await
+        .assert_ok()
+        .assert_json_path("limit", 20);
 
     app.get("/api/users/aaron/stats?range=7d")
         .await
@@ -63,6 +88,25 @@ async fn public_api_serves_recent_listens_and_stats_for_website(app: Application
         .assert_json_path("stats.unique_artists", 2);
 
     app.get("/api/users/nobody/recent").await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn private_profiles_return_404_on_public_api_and_can_be_toggled(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory().private_profile() { username: "privateuser" }).await?;
+
+    app.get("/api/users/privateuser/recent").await.assert_not_found();
+    app.get("/api/users/privateuser/now-playing").await.assert_not_found();
+    app.get("/api/users/privateuser/stats").await.assert_not_found();
+
+    app.patch("/settings/visibility")
+        .acting_as(&user)
+        .json(json!({ "public_profile": true }))
+        .await
+        .assert_redirect_to("/settings");
+
+    app.get("/api/users/privateuser/recent").await.assert_ok();
 
     Ok(())
 }

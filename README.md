@@ -36,10 +36,11 @@ Rewind gives you full ownership of your listening history without relying on Las
    cargo run -- key:generate
    ```
 
-2. Run database migrations (creates `database/database.sqlite` automatically):
+2. Run database migrations (creates `database/database.sqlite` automatically with WAL mode enabled) and create your account:
 
    ```sh
    cargo run -- migrate
+   cargo run -- rewind:create-user "Your Name" yourusername you@example.com
    ```
 
 3. Install frontend dependencies and start the dev servers (Rust server, queue worker, and Vite):
@@ -49,7 +50,7 @@ Rewind gives you full ownership of your listening history without relying on Las
    npm run dev
    ```
 
-   Open `http://localhost:8000` and create your account.
+   Open `http://localhost:8000` and sign in (or set `ALLOW_REGISTRATION=true` in `.env` if you want open sign-ups).
 
 ## Useful Commands
 
@@ -57,6 +58,7 @@ Rewind gives you full ownership of your listening history without relying on Las
 cargo test                                         # Run Rust test suite
 cargo clippy --all-targets                         # Lint Rust code
 cargo fmt                                          # Format Rust code
+cargo run -- rewind:create-user <name> <user> <email>  # Create a user via CLI
 cargo run -- rewind:sync-spotify                   # Trigger Spotify sync from CLI
 cargo run -- rewind:import-spotify <user> <file>   # Import Spotify Extended History JSON
 npm run types:check                                # TypeScript typecheck

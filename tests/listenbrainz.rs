@@ -42,14 +42,17 @@ async fn submit_listens_rejects_unauthenticated_requests_with_401_json(app: Appl
 }
 
 #[laravel::test]
-async fn submit_listens_records_single_import_playing_now_and_deduplicates(app: Application) -> laravel::Result<()> {
+async fn submit_listens_records_single_import_playing_now_and_deduplicates_across_sources(
+    app: Application,
+) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let (_token, plaintext) = ApiToken::generate_for(&user, "Web Scrobbler").await?;
+    let base_secs = laravel::now().timestamp().as_second() - 3600;
 
     let single = json!({
         "listen_type": "single",
         "payload": [{
-            "listened_at": 1_764_600_000,
+            "listened_at": base_secs,
             "track_metadata": {
                 "artist_name": "Radiohead",
                 "track_name": "Weird Fishes/Arpeggi",
@@ -70,21 +73,37 @@ async fn submit_listens_records_single_import_playing_now_and_deduplicates(app: 
         .assert_ok()
         .assert_json(json!({ "status": "ok" }));
 
-    // Re-submitting the same scrobble should deduplicate cleanly.
+    // Re-submitting the exact same scrobble should deduplicate cleanly.
     app.post("/1/submit-listens")
         .header("authorization", format!("Token {plaintext}"))
         .json(single)
         .await
         .assert_ok();
 
-    let count = Listen::query().filter(Listen::user_id.eq(user.id)).count().await?;
-    assert_eq!(count, 1);
+    // A second source reporting the same play 45s later (start vs stop time) should also deduplicate.
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{
+                "listened_at": base_secs + 45,
+                "track_metadata": {
+                    "artist_name": "radiohead",
+                    "track_name": "weird fishes/arpeggi",
+                    "additional_info": { "music_service_name": "Spotify" }
+                }
+            }]
+        }))
+        .await
+        .assert_ok();
+
+    assert_eq!(Listen::query().filter(Listen::user_id.eq(user.id)).count().await?, 1);
 
     let batch = json!({
         "listen_type": "import",
         "payload": [
             {
-                "listened_at": 1_764_600_400,
+                "listened_at": base_secs + 600,
                 "track_metadata": {
                     "artist_name": "Khruangbin",
                     "track_name": "Time (You and I)",
@@ -92,10 +111,10 @@ async fn submit_listens_records_single_import_playing_now_and_deduplicates(app: 
                 }
             },
             {
-                "listened_at": 1_764_600_800,
+                "listened_at": base_secs + 600,
                 "track_metadata": {
-                    "artist_name": "Floating Points",
-                    "track_name": "Vocoder"
+                    "artist_name": "Different Artist",
+                    "track_name": "Time (You and I)"
                 }
             }
         ]
@@ -107,6 +126,7 @@ async fn submit_listens_records_single_import_playing_now_and_deduplicates(app: 
         .await
         .assert_ok();
 
+    // Same track title by a different artist at the same timestamp is preserved.
     assert_eq!(Listen::query().filter(Listen::user_id.eq(user.id)).count().await?, 3);
 
     let playing = json!({
@@ -137,6 +157,150 @@ async fn submit_listens_records_single_import_playing_now_and_deduplicates(app: 
     assert_eq!(active.track_name, "Loved");
     assert_eq!(active.duration_ms, Some(243_000));
     assert_eq!(active.source, "Web Scrobbler");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn submit_listens_rejects_invalid_timestamps_empty_names_and_bad_batches(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (_token, plaintext) = ApiToken::generate_for(&user, "Validator").await?;
+    let now_secs = laravel::now().timestamp().as_second();
+
+    // Missing listened_at on single
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{ "track_metadata": { "artist_name": "A", "track_name": "B" } }]
+        }))
+        .await
+        .assert_bad_request();
+
+    // Millisecond timestamp (13 digits)
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{
+                "listened_at": now_secs * 1000,
+                "track_metadata": { "artist_name": "A", "track_name": "B" }
+            }]
+        }))
+        .await
+        .assert_bad_request();
+
+    // Negative / pre-2000 timestamp
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{
+                "listened_at": -50,
+                "track_metadata": { "artist_name": "A", "track_name": "B" }
+            }]
+        }))
+        .await
+        .assert_bad_request();
+
+    // Far-future timestamp
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{
+                "listened_at": now_secs + 86_400,
+                "track_metadata": { "artist_name": "A", "track_name": "B" }
+            }]
+        }))
+        .await
+        .assert_bad_request();
+
+    // Empty/whitespace track or artist name
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{
+                "listened_at": now_secs - 60,
+                "track_metadata": { "artist_name": "   ", "track_name": "Song" }
+            }]
+        }))
+        .await
+        .assert_bad_request();
+
+    // single with >1 item
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [
+                { "listened_at": now_secs - 120, "track_metadata": { "artist_name": "A", "track_name": "1" } },
+                { "listened_at": now_secs - 60, "track_metadata": { "artist_name": "A", "track_name": "2" } }
+            ]
+        }))
+        .await
+        .assert_bad_request();
+
+    // Unknown listen_type
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "bogus",
+            "payload": [{
+                "listened_at": now_secs - 60,
+                "track_metadata": { "artist_name": "A", "track_name": "B" }
+            }]
+        }))
+        .await
+        .assert_bad_request();
+
+    // Malformed JSON
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .header("content-type", "application/json")
+        .body("{not valid json")
+        .await
+        .assert_bad_request();
+
+    // Oversized batch (>1000 items)
+    let oversized: Vec<_> = (0..1001)
+        .map(|i| {
+            json!({
+                "listened_at": now_secs - 2000 + i,
+                "track_metadata": { "artist_name": "A", "track_name": format!("Track {i}") }
+            })
+        })
+        .collect();
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({ "listen_type": "import", "payload": oversized }))
+        .await
+        .assert_bad_request();
+
+    // Huge duration values are clamped safely instead of overflowing SUM(duration_ms)
+    app.post("/1/submit-listens")
+        .header("authorization", format!("Token {plaintext}"))
+        .json(json!({
+            "listen_type": "single",
+            "payload": [{
+                "listened_at": now_secs - 300,
+                "track_metadata": {
+                    "artist_name": "Long",
+                    "track_name": "Track",
+                    "additional_info": { "duration_ms": i64::MAX }
+                }
+            }]
+        }))
+        .await
+        .assert_ok();
+
+    let stored = Listen::first_where(Listen::user_id.eq(user.id))
+        .await?
+        .expect("clamped listen should exist");
+    assert_eq!(stored.duration_ms, Some(86_400_000));
 
     Ok(())
 }

@@ -46,13 +46,18 @@ impl NowPlaying {
     }
 
     pub async fn set_for(user_id: i64, track: NowPlayingTrack) -> laravel::Result<Self> {
-        let started_at = laravel::now().timestamp();
         let ttl_seconds = track
             .duration_ms
             .filter(|ms| *ms > 0)
             .map(|ms| (ms / 1000).clamp(30, 1800))
             .unwrap_or(300);
-        let expires_at = started_at.plus(ttl_seconds.seconds());
+
+        Self::set_for_with_ttl(user_id, track, ttl_seconds).await
+    }
+
+    pub async fn set_for_with_ttl(user_id: i64, track: NowPlayingTrack, ttl_seconds: i64) -> laravel::Result<Self> {
+        let started_at = laravel::now().timestamp();
+        let expires_at = started_at.plus(ttl_seconds.clamp(15, 1800).seconds());
 
         Self::update_or_create(
             Self::user_id.eq(user_id),
@@ -69,5 +74,14 @@ impl NowPlaying {
             }),
         )
         .await
+    }
+
+    pub async fn clear_for_source(user_id: i64, source: &str) -> laravel::Result<()> {
+        Self::query()
+            .filter(Self::user_id.eq(user_id) & Self::source.eq(source))
+            .delete()
+            .await?;
+
+        Ok(())
     }
 }

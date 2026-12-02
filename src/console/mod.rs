@@ -1,4 +1,5 @@
-mod import_spotify;
+mod create_user;
+pub mod import_spotify;
 mod inspire;
 mod sync_spotify;
 

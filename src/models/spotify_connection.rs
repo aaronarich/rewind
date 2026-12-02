@@ -18,6 +18,8 @@ pub struct SpotifyConnection {
     pub last_cursor_ms: Option<i64>,
     pub last_synced_at: Option<Timestamp>,
     pub last_error: Option<String>,
+    #[default]
+    pub needs_reauth: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

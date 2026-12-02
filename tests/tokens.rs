@@ -1,4 +1,4 @@
-use app::models::{ApiToken, Listen, User};
+use app::models::{ApiToken, Listen, SpotifyConnection, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -26,6 +26,34 @@ async fn users_can_create_and_revoke_api_tokens(app: Application) -> laravel::Re
         .assert_redirect_to("/settings");
 
     app.assert_model_missing(&token).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn settings_page_never_exposes_token_hashes_or_spotify_secrets(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (_token, _) = ApiToken::generate_for(&user, "Secret Token").await?;
+
+    create!(SpotifyConnection {
+        user: &user,
+        spotify_user_id: Some("sp-user"),
+        display_name: Some("Aaron"),
+        access_token: "super-secret-access-token",
+        refresh_token: "super-secret-refresh-token",
+        expires_at: laravel::now().timestamp().plus(1.hour()),
+    })
+    .await?;
+
+    let page = app.get("/settings").acting_as(&user).await.assert_ok().assert_inertia();
+
+    page.component("Settings")
+        .has_count("tokens", 1)
+        .missing("tokens.0.token_hash")
+        .missing("spotify.access_token")
+        .missing("spotify.refresh_token")
+        .equals("spotify.connected", true)
+        .equals("public_profile", true);
 
     Ok(())
 }

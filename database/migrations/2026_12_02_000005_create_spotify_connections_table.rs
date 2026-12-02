@@ -13,6 +13,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.big_integer("last_cursor_ms").nullable();
             table.timestamp("last_synced_at").nullable();
             table.text("last_error").nullable();
+            table.boolean("needs_reauth").default(false);
             table.timestamps();
         })
         .await
