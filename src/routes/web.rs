@@ -1,10 +1,44 @@
-use laravel::http::middleware::PreventRequestForgery;
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::{
+    api_tokens, auth, dashboard, history, listens, profile_visibility, settings, spotify_connections, welcome,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", auth::show_login);
+        route
+            .post("/login", auth::login)
+            .middleware(Throttle::per_minute(10).bucket("auth"));
+        route.get("/register", auth::show_register);
+        route
+            .post("/register", auth::register)
+            .middleware(Throttle::per_minute(10).bucket("auth"));
+    });
+
+    route.middleware(Authenticate).group(|route| {
+        route.post("/logout", auth::logout);
+
+        route.get("/dashboard", dashboard::show);
+        route.get("/history", history::index);
+        route.delete("/listens/{listen}", listens::destroy);
+
+        route.get("/settings", settings::show);
+        route.patch("/settings/visibility", profile_visibility::update);
+        route.post("/settings/tokens", api_tokens::store);
+        route.delete("/settings/tokens/{api_token}", api_tokens::destroy);
+
+        route.get("/connections/spotify/redirect", spotify_connections::redirect);
+        route.get("/connections/spotify/callback", spotify_connections::callback);
+        route
+            .post("/connections/spotify/sync", spotify_connections::sync)
+            .middleware(Throttle::per_minute(3).bucket("spotify-sync"));
+        route.delete("/connections/spotify", spotify_connections::destroy);
+    });
 
     route
         .fallback(async || laravel::abort(404))

@@ -1,13 +1,19 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{Faker, HasMany, HasOne, IntoCreate, create, factory, model};
+use laravel::str::Str;
 use laravel::time::Timestamp;
+
+use crate::models::{ApiToken, Listen, NowPlaying, SpotifyConnection};
 
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
     pub id: i64,
     pub name: String,
+    pub username: String,
+    #[default]
+    pub public_profile: bool,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
@@ -16,6 +22,15 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[has_many]
+    pub api_tokens: HasMany<ApiToken>,
+    #[has_many]
+    pub listens: HasMany<Listen>,
+    #[has_one]
+    pub now_playing: HasOne<Option<NowPlaying>>,
+    #[has_one]
+    pub spotify_connection: HasOne<Option<SpotifyConnection>>,
 }
 
 #[factory(User)]
@@ -23,9 +38,14 @@ pub struct UserFactory;
 
 impl UserFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<User> {
+        let email = fake.unique().email();
+        let prefix = email.before("@").slug();
+        let suffix = laravel::str::random(6).to_lowercase();
+
         create!(User {
             name: fake.name(),
-            email: fake.unique().email(),
+            username: format!("{prefix}-{suffix}"),
+            email,
             email_verified_at: laravel::now(),
             password: "password",
         })
@@ -33,5 +53,9 @@ impl UserFactory {
 
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+
+    pub fn private_profile(self) -> Self {
+        self.state(|user, _| user.public_profile(false))
     }
 }

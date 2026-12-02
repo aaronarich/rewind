@@ -1,0 +1,19 @@
+[Unit]
+Description=Rewind Music Scrobbler Web Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rewind
+Group=rewind
+WorkingDirectory=/opt/rewind
+ExecStart=/opt/rewind/rewind
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/rewind/database /opt/rewind/storage
+
+[Install]
+WantedBy=multi-user.target

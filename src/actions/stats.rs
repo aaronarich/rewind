@@ -1,0 +1,217 @@
+use laravel::cache;
+use laravel::db;
+use laravel::time::{Dates, Timestamp, ToSpan};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatsRange {
+    Days7,
+    Days30,
+    Days90,
+    Days365,
+    All,
+}
+
+impl StatsRange {
+    pub fn parse(raw: Option<&str>) -> Self {
+        match raw.unwrap_or("30d") {
+            "7d" => Self::Days7,
+            "30d" => Self::Days30,
+            "90d" => Self::Days90,
+            "365d" | "1y" => Self::Days365,
+            "all" => Self::All,
+            _ => Self::Days30,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Days7 => "7d",
+            Self::Days30 => "30d",
+            Self::Days90 => "90d",
+            Self::Days365 => "365d",
+            Self::All => "all",
+        }
+    }
+
+    fn since(self) -> Option<Timestamp> {
+        let now = laravel::now().timestamp();
+
+        match self {
+            Self::Days7 => Some(now.minus(7.days())),
+            Self::Days30 => Some(now.minus(30.days())),
+            Self::Days90 => Some(now.minus(90.days())),
+            Self::Days365 => Some(now.minus(365.days())),
+            Self::All => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
+pub struct RankedArtist {
+    pub artist_name: String,
+    pub plays: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
+pub struct RankedTrack {
+    pub artist_name: String,
+    pub track_name: String,
+    pub release_name: Option<String>,
+    pub artwork_url: Option<String>,
+    pub plays: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
+pub struct RankedAlbum {
+    pub artist_name: String,
+    pub release_name: String,
+    pub artwork_url: Option<String>,
+    pub plays: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListeningStats {
+    pub range: String,
+    pub total_listens: i64,
+    pub unique_artists: i64,
+    pub unique_tracks: i64,
+    pub total_listening_ms: i64,
+    pub top_artists: Vec<RankedArtist>,
+    pub top_tracks: Vec<RankedTrack>,
+    pub top_albums: Vec<RankedAlbum>,
+}
+
+#[derive(db::FromRow)]
+struct TotalsRow {
+    total_listens: i64,
+    unique_artists: i64,
+    unique_tracks: i64,
+    total_listening_ms: i64,
+}
+
+pub async fn compute_stats_cached(user_id: i64, range: StatsRange, limit: i64) -> laravel::Result<ListeningStats> {
+    let limit = limit.clamp(1, 50);
+    let key = format!("stats:v1:{user_id}:{}:{limit}", range.as_str());
+
+    cache::remember(&key, 45.seconds(), async || compute_stats(user_id, range, limit).await).await
+}
+
+pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> laravel::Result<ListeningStats> {
+    let limit = limit.clamp(1, 50);
+
+    let (totals, top_artists, top_tracks, top_albums) = match range.since() {
+        Some(since) => {
+            let totals = db::query!(
+                "SELECT COUNT(*) AS total_listens,
+                        COUNT(DISTINCT artist_name) AS unique_artists,
+                        COUNT(DISTINCT artist_name || char(0) || track_name) AS unique_tracks,
+                        COALESCE(SUM(duration_ms), 0) AS total_listening_ms
+                 FROM listens
+                 WHERE user_id = {user_id} AND played_at >= {since}"
+            )
+            .select_one_as::<TotalsRow>()
+            .await?;
+
+            let top_artists = db::query!(
+                "SELECT artist_name, COUNT(*) AS plays
+                 FROM listens
+                 WHERE user_id = {user_id} AND played_at >= {since}
+                 GROUP BY artist_name
+                 ORDER BY plays DESC, artist_name ASC
+                 LIMIT {limit}"
+            )
+            .select_as::<RankedArtist>()
+            .await?;
+
+            let top_tracks = db::query!(
+                "SELECT artist_name, track_name, MAX(release_name) AS release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
+                 FROM listens
+                 WHERE user_id = {user_id} AND played_at >= {since}
+                 GROUP BY artist_name, track_name
+                 ORDER BY plays DESC, track_name ASC
+                 LIMIT {limit}"
+            )
+            .select_as::<RankedTrack>()
+            .await?;
+
+            let top_albums = db::query!(
+                "SELECT artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
+                 FROM listens
+                 WHERE user_id = {user_id} AND played_at >= {since} AND release_name IS NOT NULL AND release_name != ''
+                 GROUP BY artist_name, release_name
+                 ORDER BY plays DESC, release_name ASC
+                 LIMIT {limit}"
+            )
+            .select_as::<RankedAlbum>()
+            .await?;
+
+            (totals, top_artists, top_tracks, top_albums)
+        }
+        None => {
+            let totals = db::query!(
+                "SELECT COUNT(*) AS total_listens,
+                        COUNT(DISTINCT artist_name) AS unique_artists,
+                        COUNT(DISTINCT artist_name || char(0) || track_name) AS unique_tracks,
+                        COALESCE(SUM(duration_ms), 0) AS total_listening_ms
+                 FROM listens
+                 WHERE user_id = {user_id}"
+            )
+            .select_one_as::<TotalsRow>()
+            .await?;
+
+            let top_artists = db::query!(
+                "SELECT artist_name, COUNT(*) AS plays
+                 FROM listens
+                 WHERE user_id = {user_id}
+                 GROUP BY artist_name
+                 ORDER BY plays DESC, artist_name ASC
+                 LIMIT {limit}"
+            )
+            .select_as::<RankedArtist>()
+            .await?;
+
+            let top_tracks = db::query!(
+                "SELECT artist_name, track_name, MAX(release_name) AS release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
+                 FROM listens
+                 WHERE user_id = {user_id}
+                 GROUP BY artist_name, track_name
+                 ORDER BY plays DESC, track_name ASC
+                 LIMIT {limit}"
+            )
+            .select_as::<RankedTrack>()
+            .await?;
+
+            let top_albums = db::query!(
+                "SELECT artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
+                 FROM listens
+                 WHERE user_id = {user_id} AND release_name IS NOT NULL AND release_name != ''
+                 GROUP BY artist_name, release_name
+                 ORDER BY plays DESC, release_name ASC
+                 LIMIT {limit}"
+            )
+            .select_as::<RankedAlbum>()
+            .await?;
+
+            (totals, top_artists, top_tracks, top_albums)
+        }
+    };
+
+    let totals = totals.unwrap_or(TotalsRow {
+        total_listens: 0,
+        unique_artists: 0,
+        unique_tracks: 0,
+        total_listening_ms: 0,
+    });
+
+    Ok(ListeningStats {
+        range: range.as_str().to_owned(),
+        total_listens: totals.total_listens,
+        unique_artists: totals.unique_artists,
+        unique_tracks: totals.unique_tracks,
+        total_listening_ms: totals.total_listening_ms,
+        top_artists,
+        top_tracks,
+        top_albums,
+    })
+}

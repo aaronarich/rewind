@@ -1,0 +1,19 @@
+[Unit]
+Description=Rewind Queue Worker
+After=network-online.target rewind.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rewind
+Group=rewind
+WorkingDirectory=/opt/rewind
+ExecStart=/opt/rewind/rewind queue:work --sleep=3 --tries=3
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/rewind/database /opt/rewind/storage
+
+[Install]
+WantedBy=multi-user.target

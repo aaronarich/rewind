@@ -1,0 +1,43 @@
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+
+use crate::actions::stats::{StatsRange, compute_stats};
+use crate::models::{Listen, NowPlaying, SpotifyConnection, User};
+
+#[laravel::query]
+pub struct DashboardQuery {
+    pub range: Option<String>,
+}
+
+#[laravel::auth::page(home)]
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    Query(query): Query<DashboardQuery>,
+) -> laravel::Result<Page> {
+    let range = StatsRange::parse(query.range.as_deref());
+
+    let now_playing = NowPlaying::active_for(user.id).await?;
+    let stats = compute_stats(user.id, range, 8).await?;
+    let recent = Listen::query()
+        .filter(Listen::user_id.eq(user.id))
+        .order_by(Listen::played_at.desc())
+        .order_by(Listen::id.desc())
+        .limit(15)
+        .get()
+        .await?;
+
+    let spotify = SpotifyConnection::first_where(SpotifyConnection::user_id.eq(user.id)).await?;
+
+    Ok(inertia::render(
+        "Dashboard",
+        props! {
+            now_playing,
+            stats,
+            recent,
+            range => range.as_str(),
+            spotify_connected => spotify.is_some(),
+            spotify_last_synced_at => spotify.and_then(|conn| conn.last_synced_at),
+        },
+    ))
+}

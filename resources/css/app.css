@@ -8,7 +8,59 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+        'Space Grotesk', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial,
+        sans-serif;
+    --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --color-brand: #2732ff;
+    --color-brand-hover: #1a23d9;
+    --color-brand-soft: #eef0ff;
+    --color-brand-tint: #f5f7ff;
+    --color-ink: #000000;
+    --color-ink-muted: #4b4b52;
+    --color-ink-subtle: #71717a;
+    --color-rule: #000000;
+    --color-surface: #fafafa;
+}
+
+@layer base {
+    html {
+        background-color: #ffffff;
+        color: #000000;
+    }
+
+    ::selection {
+        background-color: #2732ff;
+        color: #ffffff;
+    }
+}
+
+.vertical-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+}
+
+@keyframes eq-bar {
+    0%,
+    100% {
+        transform: scaleY(0.28);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+.eq-bar-1 {
+    transform-origin: bottom;
+    animation: eq-bar 0.85s ease-in-out infinite;
+}
+
+.eq-bar-2 {
+    transform-origin: bottom;
+    animation: eq-bar 0.68s ease-in-out 0.16s infinite;
+}
+
+.eq-bar-3 {
+    transform-origin: bottom;
+    animation: eq-bar 0.98s ease-in-out 0.32s infinite;
 }

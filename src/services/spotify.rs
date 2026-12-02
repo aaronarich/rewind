@@ -1,0 +1,318 @@
+use laravel::http::client::{self, Error as ClientError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::config::services::Spotify;
+
+const SPOTIFY_AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
+const SPOTIFY_TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
+const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
+const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing";
+
+#[derive(Debug, thiserror::Error)]
+pub enum SpotifyError {
+    #[error("{0}")]
+    Configuration(&'static str),
+    #[error("Spotify authorization expired — please reconnect your account.")]
+    AuthRevoked,
+    #[error("Spotify access token was rejected (401).")]
+    Unauthorized,
+    #[error("Spotify rate limit reached (429).")]
+    RateLimited,
+    #[error("Spotify API returned HTTP {0}.")]
+    ApiStatus(u16),
+    #[error("Could not reach Spotify API.")]
+    Network,
+    #[error("Received an unexpected response format from Spotify.")]
+    Decode,
+}
+
+#[derive(Debug, Deserialize)]
+struct TokenErrorBody {
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TokenResponse {
+    pub access_token: String,
+    pub expires_in: i64,
+    pub refresh_token: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SpotifyProfile {
+    pub id: String,
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecentlyPlayedResponse {
+    #[serde(default)]
+    pub items: Vec<PlayHistoryItem>,
+    pub cursors: Option<RecentlyPlayedCursors>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecentlyPlayedCursors {
+    pub after: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct PlayHistoryItem {
+    pub played_at: String,
+    pub track: SpotifyTrack,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CurrentlyPlayingResponse {
+    pub is_playing: bool,
+    pub progress_ms: Option<i64>,
+    pub item: Option<SpotifyTrack>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyTrack {
+    pub id: Option<String>,
+    pub name: String,
+    pub duration_ms: Option<i64>,
+    #[serde(default)]
+    pub artists: Vec<SpotifyArtist>,
+    pub album: Option<SpotifyAlbum>,
+    pub external_ids: Option<SpotifyExternalIds>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyArtist {
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyAlbum {
+    pub name: String,
+    #[serde(default)]
+    pub images: Vec<SpotifyImage>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyImage {
+    pub url: String,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyExternalIds {
+    pub isrc: Option<String>,
+}
+
+impl SpotifyTrack {
+    /// Use the primary artist so live sync matches Spotify Extended Streaming History; full list stays in raw_payload.
+    pub fn primary_artist(&self) -> String {
+        self.artists
+            .first()
+            .map(|artist| artist.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| "Unknown Artist".to_owned())
+    }
+
+    pub fn artwork_url(&self) -> Option<String> {
+        self.album
+            .as_ref()
+            .and_then(|album| album.images.first())
+            .map(|image| image.url.clone())
+    }
+
+    pub fn release_name(&self) -> Option<String> {
+        self.album.as_ref().map(|album| album.name.clone())
+    }
+
+    pub fn isrc(&self) -> Option<String> {
+        self.external_ids.as_ref().and_then(|ids| ids.isrc.clone())
+    }
+}
+
+pub fn authorization_url(config: &Spotify, state: &str) -> Result<String, SpotifyError> {
+    let client_id = config
+        .client_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .ok_or(SpotifyError::Configuration("SPOTIFY_CLIENT_ID is not configured"))?;
+
+    let redirect_uri = config.redirect_uri();
+    let encoded_redirect = percent_encode(&redirect_uri);
+    let encoded_scopes = percent_encode(SPOTIFY_SCOPES);
+    let encoded_state = percent_encode(state);
+
+    Ok(format!(
+        "{SPOTIFY_AUTHORIZE_URL}?response_type=code&client_id={client_id}&scope={encoded_scopes}&redirect_uri={encoded_redirect}&state={encoded_state}"
+    ))
+}
+
+pub async fn exchange_code(config: &Spotify, code: &str) -> Result<TokenResponse, SpotifyError> {
+    let (client_id, client_secret) = credentials(config)?;
+    let redirect_uri = config.redirect_uri();
+
+    let response = client::post(SPOTIFY_TOKEN_URL)
+        .basic_auth(client_id, client_secret)
+        .form([
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", redirect_uri.as_str()),
+        ])
+        .await
+        .map_err(classify_client_error)?;
+
+    check_token_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
+}
+
+pub async fn refresh_access_token(config: &Spotify, refresh_token: &str) -> Result<TokenResponse, SpotifyError> {
+    let (client_id, client_secret) = credentials(config)?;
+
+    let response = client::post(SPOTIFY_TOKEN_URL)
+        .basic_auth(client_id, client_secret)
+        .form([("grant_type", "refresh_token"), ("refresh_token", refresh_token)])
+        .await
+        .map_err(classify_client_error)?;
+
+    check_token_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
+}
+
+pub async fn current_user_profile(access_token: &str) -> Result<SpotifyProfile, SpotifyError> {
+    let response = client::get(format!("{SPOTIFY_API_BASE}/me"))
+        .token(access_token)
+        .accept_json()
+        .await
+        .map_err(classify_client_error)?;
+
+    check_api_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
+}
+
+pub async fn recently_played(
+    access_token: &str,
+    after_ms: Option<i64>,
+) -> Result<RecentlyPlayedResponse, SpotifyError> {
+    let mut request = client::get(format!("{SPOTIFY_API_BASE}/me/player/recently-played"))
+        .token(access_token)
+        .accept_json()
+        .query([("limit", "50")]);
+
+    if let Some(after) = after_ms {
+        request = request.query([("after", after.to_string())]);
+    }
+
+    let response = request.await.map_err(classify_client_error)?;
+    check_api_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
+}
+
+pub async fn currently_playing(access_token: &str) -> Result<Option<CurrentlyPlayingResponse>, SpotifyError> {
+    let response = client::get(format!("{SPOTIFY_API_BASE}/me/player/currently-playing"))
+        .token(access_token)
+        .accept_json()
+        .await
+        .map_err(classify_client_error)?;
+
+    if response.status() == 204 {
+        return Ok(None);
+    }
+
+    check_api_status(&response)?;
+
+    if response.text().trim().is_empty() {
+        return Ok(None);
+    }
+
+    let raw: Value = response.json().map_err(|_| SpotifyError::Decode)?;
+    if raw.get("currently_playing_type").and_then(Value::as_str) == Some("episode") {
+        return Ok(None);
+    }
+
+    let payload: CurrentlyPlayingResponse = serde_json::from_value(raw).map_err(|_| SpotifyError::Decode)?;
+
+    Ok(Some(payload))
+}
+
+fn check_token_status(response: &client::Response) -> Result<(), SpotifyError> {
+    if response.successful() {
+        return Ok(());
+    }
+
+    let status = response.status().as_u16();
+    if status == 429 {
+        return Err(SpotifyError::RateLimited);
+    }
+
+    if status == 400 || status == 401 {
+        let error_code = response.json::<TokenErrorBody>().ok().and_then(|body| body.error);
+
+        return match error_code.as_deref() {
+            Some("invalid_grant") => Err(SpotifyError::AuthRevoked),
+            Some("invalid_client") => Err(SpotifyError::Configuration(
+                "Spotify client credentials were rejected (invalid_client).",
+            )),
+            _ => Err(SpotifyError::ApiStatus(status)),
+        };
+    }
+
+    Err(SpotifyError::ApiStatus(status))
+}
+
+fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
+    if response.successful() {
+        return Ok(());
+    }
+
+    match response.status().as_u16() {
+        401 => Err(SpotifyError::Unauthorized),
+        429 => Err(SpotifyError::RateLimited),
+        code => Err(SpotifyError::ApiStatus(code)),
+    }
+}
+
+fn classify_client_error(error: ClientError) -> SpotifyError {
+    match error {
+        ClientError::Connection(_) => SpotifyError::Network,
+        ClientError::Status(response) => match response.status().as_u16() {
+            401 => SpotifyError::Unauthorized,
+            429 => SpotifyError::RateLimited,
+            code => SpotifyError::ApiStatus(code),
+        },
+        ClientError::Decode(_) | ClientError::Invalid(_) => SpotifyError::Decode,
+        _ => SpotifyError::Network,
+    }
+}
+
+fn credentials(config: &Spotify) -> Result<(&str, &str), SpotifyError> {
+    let client_id = config
+        .client_id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .ok_or(SpotifyError::Configuration("SPOTIFY_CLIENT_ID is not configured"))?;
+    let client_secret = config
+        .client_secret
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .ok_or(SpotifyError::Configuration("SPOTIFY_CLIENT_SECRET is not configured"))?;
+
+    Ok((client_id, client_secret))
+}
+
+fn percent_encode(input: &str) -> String {
+    let mut encoded = String::with_capacity(input.len());
+
+    for byte in input.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(byte as char);
+            }
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+
+    encoded
+}

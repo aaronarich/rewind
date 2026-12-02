@@ -1,19 +1,26 @@
 # Rewind
 
-A self-hosted personal music scrobbler and listening history API built with **[Laravel Rust](https://laravel.com/rust)** and **SQLite**, designed to run cleanly as a single binary on a Raspberry Pi (or any small Linux box).
+A self-hosted personal music scrobbler and listening history API built with **[Laravel Rust](https://laravel.com/rust)** and **SQLite**, designed to run as a single binary on a Raspberry Pi behind a free Cloudflare Tunnel.
 
-Rewind gives you full ownership of your listening history without relying on Last.fm—capturing plays from streaming services and exposing a clean JSON API for your personal website.
+Rewind gives you full ownership of your listening history without relying on Last.fm—capturing plays from Spotify and ListenBrainz-compatible scrobblers, and exposing a clean JSON API for your personal website.
 
-## Planned Architecture
+## Features (V1)
 
-- **Framework:** Laravel Rust (Axum + Tokio + typed ORM/migrations + Inertia/React/Tailwind)
-- **Database:** SQLite (single file, zero external DB server required)
-- **Ingestion:**
-  - **ListenBrainz-compatible API** (`GET /1/validate-token`, `POST /1/submit-listens`) — works out of the box with Web Scrobbler, Pano Scrobbler, Multi-Scrobbler, Navidrome, and other scrobblers that support a custom ListenBrainz server URL.
-  - **Scheduled Spotify Poller** — background job polling Spotify's `/v1/me/player/recently-played` endpoint with automatic OAuth token refresh and deduplication.
-- **Public Website API:** Read-only, CORS-enabled JSON endpoints (`/api/users/{username}/recent`, `/now-playing`, `/stats`) to pull your listening history into your personal website.
-- **Dashboard:** Authenticated Inertia + React UI for browsing recent plays, viewing top charts, managing API tokens, and connecting Spotify.
-- **Hosting:** Single compiled binary + SQLite on a Raspberry Pi, exposed over HTTPS via a free Cloudflare Tunnel (`cloudflared`).
+- **Account & Dashboard (Inertia + React + Tailwind):** Sign up / sign in (with `ALLOW_REGISTRATION=false` lock option after creating your personal account), live Now Playing banner, time-range stats (`7d`, `30d`, `90d`, `all`), top artists & tracks, searchable listening history, and scrobble deletion.
+- **ListenBrainz-Compatible Ingestion API:**
+  - `GET /1/validate-token` (supports `Authorization: Token <token>` and `?token=...`)
+  - `POST /1/submit-listens` (supports `single`, `import`, and `playing_now`, with `Token` or `Bearer` auth and automatic deduplication)
+  - Works out of the box with **Web Scrobbler**, **Pano Scrobbler**, **Multi-Scrobbler**, **Navidrome**, and any other client supporting a custom ListenBrainz server URL.
+- **Spotify OAuth & Scheduled Polling:**
+  - Encrypted OAuth access & refresh tokens stored locally with AES-256 (`Encrypted<String>`).
+  - Scheduled background sync every 15 minutes (`SyncAllSpotifyConnections`) with automatic token refresh, cursor tracking, deduplication, and currently-playing updates.
+  - Manual "Sync now" button in Settings and `rewind:sync-spotify` CLI command.
+- **Historical Import CLI:** `rewind:import-spotify <username> <path>` imports Spotify Extended Streaming History JSON exports.
+- **Public Personal Website JSON API (CORS-enabled, `Cache-Control: public, max-age=30`):**
+  - `GET /api/users/{username}/now-playing`
+  - `GET /api/users/{username}/recent?limit=20&page=1`
+  - `GET /api/users/{username}/stats?range=30d&limit=10`
+- **Raspberry Pi Deployment Kit:** `systemd` unit files, WAL-safe online SQLite backup script, and Cloudflare Tunnel guide in [`deploy/RASPBERRY_PI.md`](deploy/RASPBERRY_PI.md).
 
 ## Prerequisites
 
@@ -29,10 +36,11 @@ Rewind gives you full ownership of your listening history without relying on Las
    cargo run -- key:generate
    ```
 
-2. Run database migrations (creates `database/database.sqlite` automatically):
+2. Run database migrations (creates `database/database.sqlite` automatically with WAL mode enabled) and create your account:
 
    ```sh
    cargo run -- migrate
+   cargo run -- rewind:create-user "Your Name" yourusername you@example.com
    ```
 
 3. Install frontend dependencies and start the dev servers (Rust server, queue worker, and Vite):
@@ -42,27 +50,25 @@ Rewind gives you full ownership of your listening history without relying on Las
    npm run dev
    ```
 
-   The app will be available at `http://localhost:8000`.
+   Open `http://localhost:8000` and sign in (or set `ALLOW_REGISTRATION=true` in `.env` if you want open sign-ups).
 
 ## Useful Commands
 
 ```sh
-cargo test                  # Run Rust feature & unit tests
-cargo clippy --all-targets  # Lint Rust code
-cargo fmt                   # Format Rust code
-npm run types:check         # TypeScript typecheck
-npm run check               # Frontend lint & format check
-npm run build               # Build production frontend assets
+cargo test                                         # Run Rust test suite
+cargo clippy --all-targets                         # Lint Rust code
+cargo fmt                                          # Format Rust code
+cargo run -- rewind:create-user <name> <user> <email>  # Create a user via CLI
+cargo run -- rewind:sync-spotify                   # Trigger Spotify sync from CLI
+cargo run -- rewind:import-spotify <user> <file>   # Import Spotify Extended History JSON
+npm run types:check                                # TypeScript typecheck
+npm run check                                      # Frontend lint & format check
+npm run build                                      # Build production frontend assets
 ```
 
-## Raspberry Pi Deployment (Overview)
+## Raspberry Pi Deployment
 
-Rewind compiles into a single native binary (`target/release/rewind`) with migrations embedded:
-
-1. Build production frontend assets (`npm run build`) and compile the release binary for your Pi's architecture (`aarch64-unknown-linux-gnu` for 64-bit Raspberry Pi OS).
-2. Copy the `rewind` binary along with `public/`, `resources/views/`, and `.env` to the Pi.
-3. Run migrations (`./rewind migrate --force`) and manage the web server, queue worker (`./rewind queue:work`), and scheduler (`./rewind schedule:run`) with `systemd`.
-4. Point a free Cloudflare Tunnel (`cloudflared`) at the local port for HTTPS without opening home router ports.
+See [`deploy/RASPBERRY_PI.md`](deploy/RASPBERRY_PI.md) for full instructions on compiling for `aarch64`, installing the `systemd` services (`rewind`, `rewind-queue`, `rewind-scheduler.timer`), setting up daily SQLite backups, and exposing HTTPS via a free Cloudflare Tunnel.
 
 ## License
 
