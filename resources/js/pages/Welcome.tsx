@@ -1,73 +1,69 @@
-import { useEffect, useRef, useState } from 'react';
-
-import laravel from '../../images/laravel.svg';
-import sky from '../../images/sky.webp';
+import { Head, Link } from '@inertiajs/react';
 
 interface Props {
-    laravelVersion: string;
+    allow_registration: boolean;
 }
 
-const docs = 'https://laravel.com/rust/docs';
-
-export default function Welcome({ laravelVersion }: Props) {
+export default function Welcome({ allow_registration }: Props) {
     return (
         <>
-            <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-white text-[#706f6c]">
-                <Terrain />
+            <Head title="Rewind — Own Your Listening History" />
+            <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 px-6 py-16 text-zinc-100">
+                <div className="w-full max-w-2xl text-center">
+                    <div className="mx-auto mb-6 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-rose-500 text-lg font-bold text-zinc-950 shadow-lg shadow-amber-500/20">
+                        RW
+                    </div>
 
-                <footer className="absolute inset-x-0 bottom-6 flex items-center justify-center gap-4">
-                    <img
-                        src={laravel}
-                        alt="Laravel"
-                        title={`Laravel for Rust v${laravelVersion}`}
-                        className="h-6 w-auto opacity-65"
-                    />
-                    <a
-                        href={docs}
-                        target="_blank"
-                        className="font-medium text-zinc-450 underline decoration-zinc-500/30 underline-offset-4 transition hover:decoration-zinc-500 text-[11px]"
-                    >
-                        Documentation
-                    </a>
-                </footer>
+                    <p className="mb-3 text-xs font-semibold tracking-widest text-amber-400 uppercase">
+                        Self-Hosted Scrobbler &amp; Listening API
+                    </p>
+                    <h1 className="font-serif text-5xl tracking-tight text-white sm:text-6xl">
+                        Own your listening history.
+                    </h1>
+                    <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-zinc-400">
+                        Rewind captures your plays from Spotify and ListenBrainz-compatible scrobblers into your own
+                        SQLite database—and serves a fast, clean JSON API for your personal website.
+                    </p>
+
+                    <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                        <Link
+                            href="/login"
+                            className="rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-amber-400"
+                        >
+                            Sign in
+                        </Link>
+                        {allow_registration && (
+                            <Link
+                                href="/register"
+                                className="rounded-xl border border-zinc-800 bg-zinc-900 px-6 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-700 hover:bg-zinc-800"
+                            >
+                                Create account
+                            </Link>
+                        )}
+                    </div>
+
+                    <div className="mt-14 grid gap-4 text-left sm:grid-cols-3">
+                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+                            <p className="text-sm font-semibold text-white">ListenBrainz API</p>
+                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                                Point Web Scrobbler, Pano Scrobbler, or Navidrome straight at your Raspberry Pi.
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+                            <p className="text-sm font-semibold text-white">Spotify Sync</p>
+                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                                Scheduled background polling keeps your recently played tracks archived automatically.
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+                            <p className="text-sm font-semibold text-white">Website JSON API</p>
+                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                                CORS-ready endpoints for now playing, recent plays, and listening stats.
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </>
-    );
-}
-
-/** Draws the WebGPU terrain, keeping the sky image for browsers without WebGPU. */
-function Terrain() {
-    const canvas = useRef<HTMLCanvasElement>(null);
-    const [rendering, setRendering] = useState(false);
-
-    useEffect(() => {
-        let stop: (() => void) | undefined;
-        let cancelled = false;
-
-        import('../welcome/terrain')
-            .then(({ renderTerrain }) => renderTerrain(canvas.current!))
-            .then((dispose) => {
-                if (cancelled) return dispose();
-                stop = dispose;
-                setRendering(true);
-            })
-            .catch(() => undefined);
-
-        return () => {
-            cancelled = true;
-            stop?.();
-        };
-    }, []);
-
-    return (
-        <>
-            {!rendering && (
-                <div
-                    className="absolute inset-0 bg-cover bg-top bg-no-repeat opacity-20"
-                    style={{ backgroundImage: `url(${sky})` }}
-                />
-            )}
-            <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
         </>
     );
 }

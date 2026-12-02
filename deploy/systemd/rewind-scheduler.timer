@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Rewind Task Scheduler Every Minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+Unit=rewind-scheduler.service
+
+[Install]
+WantedBy=timers.target

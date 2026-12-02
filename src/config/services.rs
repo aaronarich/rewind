@@ -1,6 +1,41 @@
 use laravel::config::Section;
 
 #[derive(Debug, Clone, Section)]
+pub struct Rewind {
+    #[env("ALLOW_REGISTRATION", default = true)]
+    pub allow_registration: bool,
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct Spotify {
+    #[env("SPOTIFY_CLIENT_ID")]
+    pub client_id: Option<String>,
+    #[env("SPOTIFY_CLIENT_SECRET")]
+    pub client_secret: Option<String>,
+    #[env("SPOTIFY_REDIRECT_URI")]
+    pub redirect_uri: Option<String>,
+}
+
+impl Spotify {
+    pub fn is_configured(&self) -> bool {
+        self.client_id.as_deref().is_some_and(|v| !v.is_empty())
+            && self.client_secret.as_deref().is_some_and(|v| !v.is_empty())
+    }
+
+    pub fn redirect_uri(&self) -> String {
+        self.redirect_uri
+            .as_deref()
+            .filter(|v| !v.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| {
+                let config = laravel::config();
+                let base = config.app.url.trim_end_matches('/');
+                format!("{base}/connections/spotify/callback")
+            })
+    }
+}
+
+#[derive(Debug, Clone, Section)]
 pub struct Sentry {
     #[env("SENTRY_DSN")]
     pub dsn: Option<String>,

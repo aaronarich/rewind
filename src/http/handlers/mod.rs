@@ -1,1 +1,10 @@
+pub mod api_tokens;
+pub mod auth;
+pub mod dashboard;
+pub mod history;
+pub mod listenbrainz;
+pub mod listens;
+pub mod public_api;
+pub mod settings;
+pub mod spotify_connections;
 pub mod welcome;

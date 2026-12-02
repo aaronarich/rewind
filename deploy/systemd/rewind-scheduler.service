@@ -1,0 +1,14 @@
+[Unit]
+Description=Rewind Task Scheduler Run
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rewind
+Group=rewind
+WorkingDirectory=/opt/rewind
+EnvironmentFile=/opt/rewind/.env
+ExecStart=/opt/rewind/rewind schedule:run
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/rewind/database /opt/rewind/storage
