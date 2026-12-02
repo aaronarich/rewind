@@ -37,6 +37,8 @@ export default function History({ listens, search, page, per_page, total, has_mo
     }
 
     const totalPages = Math.max(1, Math.ceil(total / per_page));
+    const startIndex = total === 0 ? 0 : (page - 1) * per_page + 1;
+    const endIndex = Math.min(total, page * per_page);
 
     return (
         <AppLayout>
@@ -48,6 +50,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                     Listening history —{' '}
                     <span className="ml-1.5 font-mono text-xs text-brand tabular-nums">
                         {total.toLocaleString()} {total === 1 ? 'scrobble' : 'scrobbles'}
+                        {search ? ` matching "${search}"` : ''}
                     </span>
                 </div>
 
@@ -82,71 +85,84 @@ export default function History({ listens, search, page, per_page, total, has_mo
 
             <SectionBand label="Archive" last>
                 {listens.length === 0 ? (
-                    <div className="p-12 text-center text-sm text-ink-muted">
-                        {search ? `No scrobbles matched "${search}".` : 'No scrobbles recorded yet.'}
+                    <div className="flex grow flex-col items-center justify-center p-12 text-center text-sm text-ink-muted">
+                        <p>{search ? `No scrobbles matched "${search}".` : 'No scrobbles recorded yet.'}</p>
+                        {search && (
+                            <button
+                                type="button"
+                                onClick={clearSearch}
+                                className="mt-4 cursor-pointer border border-black bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-brand hover:text-white"
+                            >
+                                Reset search
+                            </button>
+                        )}
                     </div>
                 ) : (
-                    <ul className="divide-y divide-black/15">
-                        {listens.map((listen) => (
-                            <li
-                                key={listen.id}
-                                className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-brand-tint sm:px-6"
-                            >
-                                <div className="flex min-w-0 items-center gap-3.5">
-                                    <TrackArtwork
-                                        src={listen.artwork_url}
-                                        alt={listen.release_name ?? listen.track_name}
-                                    />
-                                    <div className="min-w-0">
-                                        <p className="truncate text-sm font-medium text-black group-hover:text-brand">
-                                            {listen.track_name}
-                                        </p>
-                                        <p className="truncate text-xs text-ink-muted">
-                                            {listen.artist_name}
-                                            {listen.release_name ? ` — ${listen.release_name}` : ''}
-                                        </p>
+                    <div className="grow">
+                        <ul className="divide-y divide-black/15 border-b border-black/15">
+                            {listens.map((listen) => (
+                                <li
+                                    key={listen.id}
+                                    className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-brand-tint sm:px-6"
+                                >
+                                    <div className="flex min-w-0 items-center gap-3.5">
+                                        <TrackArtwork
+                                            src={listen.artwork_url}
+                                            alt={listen.release_name ?? listen.track_name}
+                                        />
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-medium text-black group-hover:text-brand">
+                                                {listen.track_name}
+                                            </p>
+                                            <p className="truncate text-xs text-ink-muted">
+                                                {listen.artist_name}
+                                                {listen.release_name ? ` — ${listen.release_name}` : ''}
+                                            </p>
+                                        </div>
                                     </div>
-                                </div>
 
-                                <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
-                                    <span className="hidden border border-black bg-white px-2 py-0.5 font-mono text-xs text-black sm:inline">
-                                        {listen.source}
-                                    </span>
-                                    <span className="hidden font-mono tabular-nums md:inline">
-                                        {formatDurationMs(listen.duration_ms)}
-                                    </span>
-                                    <time
-                                        dateTime={listen.played_at}
-                                        title={listen.played_at}
-                                        className="w-16 text-right font-mono tabular-nums"
-                                    >
-                                        {formatRelativeTime(listen.played_at)}
-                                    </time>
-                                    <button
-                                        type="button"
-                                        onClick={() => removeListen(listen.id)}
-                                        className="cursor-pointer border border-transparent px-2 py-0.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
-                                        title="Delete scrobble"
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+                                    <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
+                                        <span className="hidden border border-black bg-white px-2 py-0.5 font-mono text-xs text-black sm:inline">
+                                            {listen.source}
+                                        </span>
+                                        <span className="hidden font-mono tabular-nums md:inline">
+                                            {formatDurationMs(listen.duration_ms)}
+                                        </span>
+                                        <time
+                                            dateTime={listen.played_at}
+                                            title={listen.played_at}
+                                            className="w-16 text-right font-mono tabular-nums"
+                                        >
+                                            {formatRelativeTime(listen.played_at)}
+                                        </time>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeListen(listen.id)}
+                                            className="cursor-pointer border border-transparent px-2 py-0.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
+                                            title="Delete scrobble"
+                                        >
+                                            Delete
+                                        </button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 )}
 
-                {totalPages > 1 && (
-                    <div className="flex items-stretch justify-between border-t border-black bg-white text-xs text-black">
-                        <span className="flex items-center px-5 py-3 font-mono tabular-nums sm:px-6">
-                            Page {page} of {totalPages}
-                        </span>
-                        <div className="flex items-stretch divide-x divide-black border-l border-black">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-black sm:px-6">
+                    <span className="font-mono text-ink-muted tabular-nums">
+                        {total > 0
+                            ? `Showing ${startIndex}–${endIndex} of ${total.toLocaleString()} · Page ${page}/${totalPages}`
+                            : '0 results'}
+                    </span>
+                    {totalPages > 1 && (
+                        <div className="inline-flex items-stretch divide-x divide-black border border-black">
                             <button
                                 type="button"
                                 disabled={page <= 1}
                                 onClick={() => goToPage(page - 1)}
-                                className="cursor-pointer bg-white px-4 py-3 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
+                                className="cursor-pointer bg-white px-3.5 py-1.5 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
                             >
                                 ← Previous
                             </button>
@@ -154,13 +170,13 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                 type="button"
                                 disabled={!has_more}
                                 onClick={() => goToPage(page + 1)}
-                                className="cursor-pointer bg-white px-4 py-3 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
+                                className="cursor-pointer bg-white px-3.5 py-1.5 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
                             >
                                 Next →
                             </button>
                         </div>
-                    </div>
-                )}
+                    )}
+                </div>
             </SectionBand>
         </AppLayout>
     );
