@@ -8,19 +8,18 @@
 
 @theme {
     --font-sans:
-        'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+        'Space Grotesk', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial,
+        sans-serif;
     --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
     --color-brand: #2732ff;
-    --color-brand-hover: #1922d6;
-    --color-brand-soft: #ebefff;
+    --color-brand-hover: #1a23d9;
+    --color-brand-soft: #eef0ff;
     --color-brand-tint: #f5f7ff;
     --color-ink: #000000;
-    --color-ink-muted: #3f3f46;
-    --color-ink-subtle: #666670;
-    --color-rule: #e5e5ea;
+    --color-ink-muted: #4b4b52;
+    --color-ink-subtle: #71717a;
+    --color-rule: #000000;
     --color-surface: #fafafa;
 }
 
@@ -36,12 +35,9 @@
     }
 }
 
-.shadow-brand-hard {
-    box-shadow: 4px 4px 0 0 #2732ff;
-}
-
-.shadow-ink-hard {
-    box-shadow: 4px 4px 0 0 #000000;
+.vertical-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
 }
 
 @keyframes eq-bar {

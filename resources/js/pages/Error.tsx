@@ -8,11 +8,11 @@ interface Props {
 export default function Error({ error }: Props) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-white px-6 text-black">
-            <main className="shadow-brand-hard flex items-center gap-4 rounded-2xl border-2 border-black bg-white px-6 py-5">
-                <span className="border-r-2 border-black pr-4 font-mono text-2xl font-bold text-brand">
+            <main className="flex items-stretch border border-black bg-white">
+                <span className="flex items-center border-r border-black bg-brand px-5 py-4 font-mono text-lg font-medium text-white">
                     {error.status}
                 </span>
-                <p className="text-sm font-medium text-black">{error.message}</p>
+                <p className="flex items-center px-5 py-4 text-sm text-black">{error.message}</p>
             </main>
         </div>
     );

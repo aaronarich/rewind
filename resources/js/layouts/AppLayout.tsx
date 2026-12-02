@@ -26,30 +26,33 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     ];
 
     return (
-        <div className="min-h-screen bg-white text-black">
-            <header className="sticky top-0 z-20 border-b-2 border-black bg-white/95 backdrop-blur-md">
-                <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-                    <div className="flex min-w-0 items-center gap-6 sm:gap-9">
+        <div className="flex min-h-screen flex-col bg-white text-black">
+            <header className="sticky top-0 z-20 border-b border-black bg-white">
+                <div className="flex min-h-12 w-full items-stretch justify-between">
+                    <div className="flex min-w-0 items-stretch divide-x divide-black">
                         <Link
                             href={user ? '/dashboard' : '/'}
-                            className="group flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-black"
+                            className="flex shrink-0 items-center gap-2.5 px-4 text-sm font-medium text-black transition-colors hover:text-brand sm:px-5"
                         >
-                            <BrandMark size="md" />
-                            <span>Rewind</span>
+                            <BrandMark size="sm" />
+                            <span className="underline decoration-1 underline-offset-4">Rewind</span>
                         </Link>
 
-                        {user && (
-                            <nav aria-label="Primary" className="flex items-center gap-1.5 overflow-x-auto">
+                        {user ? (
+                            <nav
+                                aria-label="Primary"
+                                className="flex items-stretch divide-x divide-black overflow-x-auto border-r border-black"
+                            >
                                 {navItems.map((item) => {
                                     const active = currentPath === item.href;
                                     return (
                                         <Link
                                             key={item.href}
                                             href={item.href}
-                                            className={`rounded-full px-3.5 py-1 font-mono text-xs font-bold whitespace-nowrap transition-colors ${
+                                            className={`flex items-center px-4 text-sm whitespace-nowrap transition-colors sm:px-5 ${
                                                 active
-                                                    ? 'border-2 border-brand bg-brand text-white'
-                                                    : 'border-2 border-transparent text-black hover:border-black'
+                                                    ? 'bg-brand font-medium text-white'
+                                                    : 'bg-white text-black hover:bg-brand-tint hover:text-brand'
                                             }`}
                                         >
                                             {item.label}
@@ -57,48 +60,68 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     );
                                 })}
                             </nav>
+                        ) : (
+                            <div className="hidden items-center px-5 text-sm text-black sm:flex">
+                                Self-hosted music scrobbler &amp; listening history API.
+                            </div>
                         )}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-3">
+                    <div className="flex shrink-0 items-stretch divide-x divide-black border-l border-black">
                         {user ? (
                             <>
-                                <span className="hidden rounded-full border border-black/20 px-2.5 py-0.5 font-mono text-xs text-black sm:inline">
+                                <span className="hidden items-center px-4 font-mono text-xs text-black sm:flex">
                                     @{user.username}
                                 </span>
                                 <Link
                                     href="/logout"
                                     method="post"
                                     as="button"
-                                    className="cursor-pointer rounded-full border-2 border-black bg-white px-3.5 py-1 font-mono text-xs font-bold text-black transition-colors hover:bg-black hover:text-white"
+                                    className="flex cursor-pointer items-center px-4 text-sm text-black transition-colors hover:bg-brand hover:text-white sm:px-5"
                                 >
-                                    Sign out
+                                    → Sign out
                                 </Link>
                             </>
                         ) : (
                             <Link
                                 href="/login"
-                                className="rounded-full border-2 border-black bg-brand px-4 py-1.5 font-mono text-xs font-bold text-white transition-transform hover:-translate-y-0.5 hover:bg-brand-hover"
+                                className="flex items-center bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
                             >
-                                Sign in →
+                                → Sign in
                             </Link>
                         )}
                     </div>
                 </div>
             </header>
 
-            <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-                {(typeof toast === 'string' || typeof status === 'string') && (
-                    <div
-                        role="status"
-                        className="shadow-brand-hard mb-8 flex items-center gap-3 rounded-2xl border-2 border-black bg-white px-4 py-3 text-sm font-semibold text-black"
-                    >
-                        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-brand" />
-                        <span>{typeof toast === 'string' ? toast : status}</span>
-                    </div>
-                )}
-                {children}
-            </main>
+            {(typeof toast === 'string' || typeof status === 'string') && (
+                <div
+                    role="status"
+                    className="flex items-center gap-2.5 border-b border-black bg-brand-tint px-4 py-2.5 text-sm text-black sm:px-5"
+                >
+                    <span aria-hidden="true" className="size-2 shrink-0 bg-brand" />
+                    <span>{typeof toast === 'string' ? toast : status}</span>
+                </div>
+            )}
+
+            <main className="flex w-full grow flex-col">{children}</main>
+
+            <footer className="mt-auto flex flex-wrap items-stretch justify-between border-t border-black bg-white text-xs text-black">
+                <div className="flex items-center px-4 py-3 font-mono text-ink-muted sm:px-5">
+                    Self-hosted · SQLite + ListenBrainz API
+                </div>
+                <div className="flex items-stretch divide-x divide-black border-l border-black">
+                    {user && (
+                        <Link
+                            href="/settings"
+                            className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-brand"
+                        >
+                            → <span className="ml-1.5 underline decoration-1 underline-offset-4">API settings</span>
+                        </Link>
+                    )}
+                    <div className="flex items-center px-4 py-3 font-mono">Rewind</div>
+                </div>
+            </footer>
         </div>
     );
 }
