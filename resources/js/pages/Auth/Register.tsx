@@ -1,20 +1,19 @@
 import { Form, Head, Link } from '@inertiajs/react';
+import BrandMark from '../../components/BrandMark';
 
 export default function Register() {
     return (
         <>
             <Head title="Create account — Rewind" />
-            <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 py-12 text-zinc-100">
-                <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/70 p-8 shadow-xl">
-                    <div className="mb-6 flex items-center gap-3">
-                        <div className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-xs font-bold text-zinc-950">
-                            RW
-                        </div>
+            <div className="flex min-h-screen items-center justify-center bg-white px-4 py-12 text-black">
+                <div className="shadow-brand-hard w-full max-w-md rounded-2xl border-2 border-black bg-white p-8">
+                    <div className="mb-8 flex items-center gap-3">
+                        <BrandMark size="md" />
                         <div>
-                            <h1 className="text-xl font-semibold text-white">Create your Rewind account</h1>
-                            <p className="text-xs text-zinc-400">
-                                Your username is used in your public website API URLs
-                            </p>
+                            <h1 className="font-display text-2xl leading-tight font-extrabold tracking-tight text-black">
+                                Create account<span className="text-brand">.</span>
+                            </h1>
+                            <p className="font-mono text-xs text-ink-muted">Username powers your public API URLs</p>
                         </div>
                     </div>
 
@@ -22,7 +21,10 @@ export default function Register() {
                         {({ errors, processing }) => (
                             <>
                                 <div>
-                                    <label htmlFor="name" className="mb-1.5 block text-xs font-medium text-zinc-300">
+                                    <label
+                                        htmlFor="name"
+                                        className="mb-1.5 block font-mono text-xs font-bold text-black uppercase"
+                                    >
                                         Display name
                                     </label>
                                     <input
@@ -31,16 +33,18 @@ export default function Register() {
                                         type="text"
                                         required
                                         autoComplete="name"
-                                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                                        className="w-full rounded-xl border-2 border-black bg-white px-3.5 py-2.5 text-sm text-black placeholder-ink-subtle transition-colors focus:border-brand focus:outline-none"
                                         placeholder="Aaron"
                                     />
-                                    {errors.name && <p className="mt-1.5 text-xs text-rose-400">{errors.name}</p>}
+                                    {errors.name && (
+                                        <p className="mt-1.5 text-xs font-medium text-red-600">{errors.name}</p>
+                                    )}
                                 </div>
 
                                 <div>
                                     <label
                                         htmlFor="username"
-                                        className="mb-1.5 block text-xs font-medium text-zinc-300"
+                                        className="mb-1.5 block font-mono text-xs font-bold text-black uppercase"
                                     >
                                         Username
                                     </label>
@@ -50,17 +54,22 @@ export default function Register() {
                                         type="text"
                                         required
                                         autoComplete="username"
-                                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                                        className="w-full rounded-xl border-2 border-black bg-white px-3.5 py-2.5 text-sm text-black placeholder-ink-subtle transition-colors focus:border-brand focus:outline-none"
                                         placeholder="aaron"
                                     />
-                                    <p className="mt-1 text-[11px] text-zinc-500">
+                                    <p className="mt-1 font-mono text-xs text-ink-subtle">
                                         Lowercase letters, numbers, hyphens, or underscores
                                     </p>
-                                    {errors.username && <p className="mt-1 text-xs text-rose-400">{errors.username}</p>}
+                                    {errors.username && (
+                                        <p className="mt-1.5 text-xs font-medium text-red-600">{errors.username}</p>
+                                    )}
                                 </div>
 
                                 <div>
-                                    <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-zinc-300">
+                                    <label
+                                        htmlFor="email"
+                                        className="mb-1.5 block font-mono text-xs font-bold text-black uppercase"
+                                    >
                                         Email
                                     </label>
                                     <input
@@ -69,16 +78,18 @@ export default function Register() {
                                         type="email"
                                         required
                                         autoComplete="email"
-                                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                                        className="w-full rounded-xl border-2 border-black bg-white px-3.5 py-2.5 text-sm text-black placeholder-ink-subtle transition-colors focus:border-brand focus:outline-none"
                                         placeholder="you@example.com"
                                     />
-                                    {errors.email && <p className="mt-1.5 text-xs text-rose-400">{errors.email}</p>}
+                                    {errors.email && (
+                                        <p className="mt-1.5 text-xs font-medium text-red-600">{errors.email}</p>
+                                    )}
                                 </div>
 
                                 <div>
                                     <label
                                         htmlFor="password"
-                                        className="mb-1.5 block text-xs font-medium text-zinc-300"
+                                        className="mb-1.5 block font-mono text-xs font-bold text-black uppercase"
                                     >
                                         Password
                                     </label>
@@ -88,17 +99,17 @@ export default function Register() {
                                         type="password"
                                         required
                                         autoComplete="new-password"
-                                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                                        className="w-full rounded-xl border-2 border-black bg-white px-3.5 py-2.5 text-sm text-black transition-colors focus:border-brand focus:outline-none"
                                     />
                                     {errors.password && (
-                                        <p className="mt-1.5 text-xs text-rose-400">{errors.password}</p>
+                                        <p className="mt-1.5 text-xs font-medium text-red-600">{errors.password}</p>
                                     )}
                                 </div>
 
                                 <div>
                                     <label
                                         htmlFor="password_confirmation"
-                                        className="mb-1.5 block text-xs font-medium text-zinc-300"
+                                        className="mb-1.5 block font-mono text-xs font-bold text-black uppercase"
                                     >
                                         Confirm password
                                     </label>
@@ -108,24 +119,24 @@ export default function Register() {
                                         type="password"
                                         required
                                         autoComplete="new-password"
-                                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                                        className="w-full rounded-xl border-2 border-black bg-white px-3.5 py-2.5 text-sm text-black transition-colors focus:border-brand focus:outline-none"
                                     />
                                 </div>
 
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="w-full cursor-pointer rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-amber-400 disabled:opacity-50"
+                                    className="w-full cursor-pointer rounded-full border-2 border-brand bg-brand px-4 py-2.5 font-mono text-xs font-bold text-white transition-colors hover:border-brand-hover hover:bg-brand-hover disabled:opacity-50"
                                 >
-                                    {processing ? 'Creating account...' : 'Create account'}
+                                    {processing ? 'Creating account...' : 'Create account →'}
                                 </button>
                             </>
                         )}
                     </Form>
 
-                    <p className="mt-6 text-center text-xs text-zinc-400">
+                    <p className="mt-6 text-center text-xs text-ink-muted">
                         Already have an account?{' '}
-                        <Link href="/login" className="font-medium text-amber-400 hover:text-amber-300">
+                        <Link href="/login" className="font-bold text-brand hover:underline">
                             Sign in
                         </Link>
                     </p>

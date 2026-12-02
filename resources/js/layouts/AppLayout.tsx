@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import BrandMark from '../components/BrandMark';
 import type { SharedUser } from '../types/rewind';
 
 interface PageProps {
@@ -25,32 +26,30 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     ];
 
     return (
-        <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-amber-500/30 selection:text-amber-100">
-            <header className="sticky top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
-                <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-                    <div className="flex items-center gap-8">
+        <div className="min-h-screen bg-white text-black">
+            <header className="sticky top-0 z-20 border-b-2 border-black bg-white/95 backdrop-blur-md">
+                <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+                    <div className="flex min-w-0 items-center gap-6 sm:gap-9">
                         <Link
                             href={user ? '/dashboard' : '/'}
-                            className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-white"
+                            className="group flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-black"
                         >
-                            <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-xs font-bold text-zinc-950 shadow-sm">
-                                RW
-                            </span>
+                            <BrandMark size="md" />
                             <span>Rewind</span>
                         </Link>
 
                         {user && (
-                            <nav className="flex items-center gap-1">
+                            <nav aria-label="Primary" className="flex items-center gap-1.5 overflow-x-auto">
                                 {navItems.map((item) => {
                                     const active = currentPath === item.href;
                                     return (
                                         <Link
                                             key={item.href}
                                             href={item.href}
-                                            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                                            className={`rounded-full px-3.5 py-1 font-mono text-xs font-bold whitespace-nowrap transition-colors ${
                                                 active
-                                                    ? 'bg-zinc-800 text-white'
-                                                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                                                    ? 'border-2 border-brand bg-brand text-white'
+                                                    : 'border-2 border-transparent text-black hover:border-black'
                                             }`}
                                         >
                                             {item.label}
@@ -61,15 +60,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         )}
                     </div>
 
-                    <div className="flex items-center gap-4">
+                    <div className="flex shrink-0 items-center gap-3">
                         {user ? (
                             <>
-                                <span className="hidden text-sm text-zinc-400 sm:inline">@{user.username}</span>
+                                <span className="hidden rounded-full border border-black/20 px-2.5 py-0.5 font-mono text-xs text-black sm:inline">
+                                    @{user.username}
+                                </span>
                                 <Link
                                     href="/logout"
                                     method="post"
                                     as="button"
-                                    className="cursor-pointer rounded-lg border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-900 hover:text-white"
+                                    className="cursor-pointer rounded-full border-2 border-black bg-white px-3.5 py-1 font-mono text-xs font-bold text-black transition-colors hover:bg-black hover:text-white"
                                 >
                                     Sign out
                                 </Link>
@@ -77,21 +78,22 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         ) : (
                             <Link
                                 href="/login"
-                                className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-amber-400"
+                                className="rounded-full border-2 border-black bg-brand px-4 py-1.5 font-mono text-xs font-bold text-white transition-transform hover:-translate-y-0.5 hover:bg-brand-hover"
                             >
-                                Sign in
+                                Sign in →
                             </Link>
                         )}
                     </div>
                 </div>
             </header>
 
-            <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+            <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
                 {(typeof toast === 'string' || typeof status === 'string') && (
                     <div
                         role="status"
-                        className="mb-6 flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
+                        className="shadow-brand-hard mb-8 flex items-center gap-3 rounded-2xl border-2 border-black bg-white px-4 py-3 text-sm font-semibold text-black"
                     >
+                        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-brand" />
                         <span>{typeof toast === 'string' ? toast : status}</span>
                     </div>
                 )}

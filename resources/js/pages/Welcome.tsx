@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import BrandMark from '../components/BrandMark';
 
 interface Props {
     allow_registration: boolean;
@@ -8,61 +9,77 @@ export default function Welcome({ allow_registration }: Props) {
     return (
         <>
             <Head title="Rewind — Own Your Listening History" />
-            <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 px-6 py-16 text-zinc-100">
-                <div className="w-full max-w-2xl text-center">
-                    <div className="mx-auto mb-6 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-rose-500 text-lg font-bold text-zinc-950 shadow-lg shadow-amber-500/20">
-                        RW
-                    </div>
-
-                    <p className="mb-3 text-xs font-semibold tracking-widest text-amber-400 uppercase">
-                        Self-Hosted Scrobbler &amp; Listening API
-                    </p>
-                    <h1 className="font-serif text-5xl tracking-tight text-white sm:text-6xl">
-                        Own your listening history.
-                    </h1>
-                    <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-zinc-400">
-                        Rewind captures your plays from Spotify and ListenBrainz-compatible scrobblers into your own
-                        SQLite database—and serves a fast, clean JSON API for your personal website.
-                    </p>
-
-                    <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <div className="flex min-h-screen flex-col bg-white text-black">
+                <header className="border-b-2 border-black">
+                    <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
+                        <div className="group flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-black">
+                            <BrandMark size="md" />
+                            <span>Rewind</span>
+                        </div>
                         <Link
                             href="/login"
-                            className="rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-amber-400"
+                            className="rounded-full border-2 border-black bg-brand px-4 py-1.5 font-mono text-xs font-bold text-white transition-transform hover:-translate-y-0.5 hover:bg-brand-hover"
                         >
-                            Sign in
+                            Sign in →
                         </Link>
-                        {allow_registration && (
+                    </div>
+                </header>
+
+                <main className="mx-auto flex w-full max-w-5xl grow flex-col justify-center px-4 py-16 sm:px-6 sm:py-24">
+                    <div className="max-w-3xl">
+                        <p className="font-mono text-xs font-bold tracking-widest text-brand uppercase">
+                            [ Self-Hosted Scrobbler &amp; Listening API ]
+                        </p>
+                        <h1 className="mt-4 font-display text-6xl leading-[0.95] font-extrabold tracking-tight text-black sm:text-7xl">
+                            Own your listening history<span className="text-brand">.</span>
+                        </h1>
+                        <p className="mt-6 max-w-xl text-base leading-relaxed font-medium text-ink-muted sm:text-lg">
+                            Rewind archives every play from Spotify and ListenBrainz-compatible scrobblers into your own
+                            SQLite database, and serves a fast, clean JSON API for your personal website.
+                        </p>
+
+                        <div className="mt-9 flex flex-wrap items-center gap-3">
                             <Link
-                                href="/register"
-                                className="rounded-xl border border-zinc-800 bg-zinc-900 px-6 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-700 hover:bg-zinc-800"
+                                href="/login"
+                                className="shadow-ink-hard rounded-full border-2 border-black bg-brand px-7 py-3 font-mono text-xs font-bold text-white transition-transform hover:-translate-y-0.5 hover:bg-brand-hover"
                             >
-                                Create account
+                                Sign in to Rewind →
                             </Link>
-                        )}
+                            {allow_registration && (
+                                <Link
+                                    href="/register"
+                                    className="rounded-full border-2 border-black bg-white px-7 py-3 font-mono text-xs font-bold text-black transition-colors hover:bg-black hover:text-white"
+                                >
+                                    Create account
+                                </Link>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="mt-14 grid gap-4 text-left sm:grid-cols-3">
-                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-                            <p className="text-sm font-semibold text-white">ListenBrainz API</p>
-                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                    <div className="mt-20 grid gap-8 border-t-2 border-black pt-10 sm:grid-cols-3">
+                        <div>
+                            <p className="font-mono text-xs font-bold text-brand">[01]</p>
+                            <h2 className="mt-2 font-display text-xl font-extrabold text-black">ListenBrainz API</h2>
+                            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                                 Point Web Scrobbler, Pano Scrobbler, or Navidrome straight at your Raspberry Pi.
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-                            <p className="text-sm font-semibold text-white">Spotify Sync</p>
-                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                        <div>
+                            <p className="font-mono text-xs font-bold text-brand">[02]</p>
+                            <h2 className="mt-2 font-display text-xl font-extrabold text-black">Spotify Sync</h2>
+                            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                                 Scheduled background polling keeps your recently played tracks archived automatically.
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-                            <p className="text-sm font-semibold text-white">Website JSON API</p>
-                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                        <div>
+                            <p className="font-mono text-xs font-bold text-brand">[03]</p>
+                            <h2 className="mt-2 font-display text-xl font-extrabold text-black">Website JSON API</h2>
+                            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                                 CORS-ready endpoints for now playing, recent plays, and listening stats.
                             </p>
                         </div>
                     </div>
-                </div>
+                </main>
             </div>
         </>
     );

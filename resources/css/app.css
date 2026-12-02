@@ -8,7 +8,63 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --color-brand: #2732ff;
+    --color-brand-hover: #1922d6;
+    --color-brand-soft: #ebefff;
+    --color-brand-tint: #f5f7ff;
+    --color-ink: #000000;
+    --color-ink-muted: #3f3f46;
+    --color-ink-subtle: #666670;
+    --color-rule: #e5e5ea;
+    --color-surface: #fafafa;
+}
+
+@layer base {
+    html {
+        background-color: #ffffff;
+        color: #000000;
+    }
+
+    ::selection {
+        background-color: #2732ff;
+        color: #ffffff;
+    }
+}
+
+.shadow-brand-hard {
+    box-shadow: 4px 4px 0 0 #2732ff;
+}
+
+.shadow-ink-hard {
+    box-shadow: 4px 4px 0 0 #000000;
+}
+
+@keyframes eq-bar {
+    0%,
+    100% {
+        transform: scaleY(0.28);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+.eq-bar-1 {
+    transform-origin: bottom;
+    animation: eq-bar 0.85s ease-in-out infinite;
+}
+
+.eq-bar-2 {
+    transform-origin: bottom;
+    animation: eq-bar 0.68s ease-in-out 0.16s infinite;
+}
+
+.eq-bar-3 {
+    transform-origin: bottom;
+    animation: eq-bar 0.98s ease-in-out 0.32s infinite;
 }

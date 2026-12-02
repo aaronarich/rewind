@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import TrackArtwork from '../components/TrackArtwork';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem } from '../types/rewind';
 import { formatDurationMs, formatRelativeTime } from '../types/rewind';
@@ -21,6 +22,11 @@ export default function History({ listens, search, page, per_page, total, has_mo
         router.get('/history', { q: query || undefined, page: 1 }, { preserveState: true });
     }
 
+    function clearSearch() {
+        setQuery('');
+        router.get('/history', { page: 1 }, { preserveState: true });
+    }
+
     function goToPage(nextPage: number) {
         router.get('/history', { q: search || undefined, page: nextPage }, { preserveScroll: true });
     }
@@ -35,81 +41,92 @@ export default function History({ listens, search, page, per_page, total, has_mo
         <AppLayout>
             <Head title="History — Rewind" />
 
-            <div className="space-y-6">
-                <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-8">
+                <div className="flex flex-wrap items-end justify-between gap-6 border-b-2 border-black pb-7">
                     <div>
-                        <h1 className="font-serif text-3xl tracking-tight text-white">Listening History</h1>
-                        <p className="mt-1 text-sm text-zinc-400">
-                            {total.toLocaleString()} {total === 1 ? 'scrobble' : 'scrobbles'} archived
+                        <p className="font-mono text-xs font-bold tracking-widest text-brand uppercase">[ Archive ]</p>
+                        <h1 className="mt-2 font-display text-5xl leading-[0.96] font-extrabold tracking-tight text-black sm:text-6xl">
+                            History<span className="text-brand">.</span>
+                        </h1>
+                        <p className="mt-3 font-mono text-xs font-bold text-ink-muted tabular-nums">
+                            {total.toLocaleString()} {total === 1 ? 'SCROBBLE' : 'SCROBBLES'} ARCHIVED
                         </p>
                     </div>
 
-                    <form onSubmit={submitSearch} className="flex items-center gap-2">
-                        <input
-                            type="search"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            placeholder="Search artist, track, or album..."
-                            className="w-64 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
-                        />
+                    <form onSubmit={submitSearch} className="flex w-full items-center gap-2 sm:w-auto">
+                        <div className="grow sm:w-72">
+                            <input
+                                type="search"
+                                value={query}
+                                onChange={(event) => setQuery(event.target.value)}
+                                placeholder="Search artist, track, or album..."
+                                className="w-full rounded-full border-2 border-black bg-white px-4 py-2 text-sm text-black placeholder-ink-subtle transition-colors focus:border-brand focus:outline-none"
+                            />
+                        </div>
                         <button
                             type="submit"
-                            className="cursor-pointer rounded-xl bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-100 transition-colors hover:bg-zinc-700"
+                            className="cursor-pointer shrink-0 rounded-full border-2 border-brand bg-brand px-5 py-2 font-mono text-xs font-bold text-white transition-colors hover:border-brand-hover hover:bg-brand-hover"
                         >
                             Search
                         </button>
+                        {search && (
+                            <button
+                                type="button"
+                                onClick={clearSearch}
+                                className="cursor-pointer shrink-0 rounded-full border-2 border-black bg-white px-4 py-2 font-mono text-xs font-bold text-black transition-colors hover:bg-black hover:text-white"
+                            >
+                                Clear
+                            </button>
+                        )}
                     </form>
                 </div>
 
-                <section className="overflow-hidden rounded-2xl border border-zinc-800/80 bg-zinc-900/60">
+                <section className="overflow-hidden rounded-2xl border-2 border-black bg-white">
                     {listens.length === 0 ? (
-                        <div className="p-10 text-center text-sm text-zinc-500">
+                        <div className="p-12 text-center text-sm font-medium text-ink-muted">
                             {search ? `No scrobbles matched "${search}".` : 'No scrobbles recorded yet.'}
                         </div>
                     ) : (
-                        <ul className="divide-y divide-zinc-800/70">
+                        <ul className="divide-y divide-black/15">
                             {listens.map((listen) => (
                                 <li
                                     key={listen.id}
-                                    className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-zinc-800/30"
+                                    className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-brand-tint"
                                 >
                                     <div className="flex min-w-0 items-center gap-3.5">
-                                        {listen.artwork_url ? (
-                                            <img
-                                                src={listen.artwork_url}
-                                                alt={listen.release_name ?? listen.track_name}
-                                                className="size-10 shrink-0 rounded-lg object-cover"
-                                            />
-                                        ) : (
-                                            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-xs text-zinc-500">
-                                                ♪
-                                            </div>
-                                        )}
+                                        <TrackArtwork
+                                            src={listen.artwork_url}
+                                            alt={listen.release_name ?? listen.track_name}
+                                        />
                                         <div className="min-w-0">
-                                            <p className="truncate text-sm font-medium text-zinc-100">
+                                            <p className="truncate text-sm font-bold text-black group-hover:text-brand">
                                                 {listen.track_name}
                                             </p>
-                                            <p className="truncate text-xs text-zinc-400">
+                                            <p className="truncate text-xs text-ink-muted">
                                                 {listen.artist_name}
                                                 {listen.release_name ? ` · ${listen.release_name}` : ''}
                                             </p>
                                         </div>
                                     </div>
 
-                                    <div className="flex shrink-0 items-center gap-3 text-xs text-zinc-500">
-                                        <span className="hidden rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400 sm:inline">
+                                    <div className="flex shrink-0 items-center gap-3 text-xs text-ink-muted">
+                                        <span className="hidden rounded-full border border-black/25 bg-white px-2.5 py-0.5 font-mono text-xs text-black sm:inline">
                                             {listen.source}
                                         </span>
-                                        <span className="hidden font-mono md:inline">
+                                        <span className="hidden font-mono tabular-nums md:inline">
                                             {formatDurationMs(listen.duration_ms)}
                                         </span>
-                                        <time dateTime={listen.played_at} title={listen.played_at}>
+                                        <time
+                                            dateTime={listen.played_at}
+                                            title={listen.played_at}
+                                            className="w-16 text-right font-mono tabular-nums"
+                                        >
                                             {formatRelativeTime(listen.played_at)}
                                         </time>
                                         <button
                                             type="button"
                                             onClick={() => removeListen(listen.id)}
-                                            className="cursor-pointer rounded-lg px-2 py-1 text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                                            className="cursor-pointer rounded-full px-2.5 py-1 font-mono text-xs font-bold text-ink-muted transition-colors hover:bg-red-50 hover:text-red-600"
                                             title="Delete scrobble"
                                         >
                                             Delete
@@ -122,26 +139,26 @@ export default function History({ listens, search, page, per_page, total, has_mo
                 </section>
 
                 {totalPages > 1 && (
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
-                        <span>
-                            Page {page} of {totalPages}
+                    <div className="flex items-center justify-between font-mono text-xs text-black">
+                        <span className="tabular-nums">
+                            Page {page} / {totalPages}
                         </span>
                         <div className="flex items-center gap-2">
                             <button
                                 type="button"
                                 disabled={page <= 1}
                                 onClick={() => goToPage(page - 1)}
-                                className="cursor-pointer rounded-lg border border-zinc-800 px-3 py-1.5 text-zinc-200 transition-colors hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-40"
+                                className="cursor-pointer rounded-full border-2 border-black bg-white px-4 py-1.5 font-bold text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
                             >
-                                Previous
+                                ← Prev
                             </button>
                             <button
                                 type="button"
                                 disabled={!has_more}
                                 onClick={() => goToPage(page + 1)}
-                                className="cursor-pointer rounded-lg border border-zinc-800 px-3 py-1.5 text-zinc-200 transition-colors hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-40"
+                                className="cursor-pointer rounded-full border-2 border-black bg-white px-4 py-1.5 font-bold text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
                             >
-                                Next
+                                Next →
                             </button>
                         </div>
                     </div>
