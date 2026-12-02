@@ -32,7 +32,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <div className="flex min-w-0 items-stretch divide-x divide-black">
                         <Link
                             href={user ? '/dashboard' : '/'}
-                            className="flex shrink-0 items-center gap-2.5 px-4 text-sm font-medium text-black transition-colors hover:text-brand sm:px-5"
+                            className="flex shrink-0 items-center gap-2.5 px-4 text-sm font-medium text-black transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:px-5"
                         >
                             <BrandMark size="sm" />
                             <span className="underline decoration-1 underline-offset-4">Rewind</span>
@@ -49,7 +49,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                         <Link
                                             key={item.href}
                                             href={item.href}
-                                            className={`flex items-center px-4 text-sm whitespace-nowrap transition-colors sm:px-5 ${
+                                            className={`flex items-center px-4 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:px-5 ${
                                                 active
                                                     ? 'bg-brand font-medium text-white'
                                                     : 'bg-white text-black hover:bg-brand-tint hover:text-brand'
@@ -77,7 +77,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     href="/logout"
                                     method="post"
                                     as="button"
-                                    className="flex cursor-pointer items-center px-4 text-sm text-black transition-colors hover:bg-brand hover:text-white sm:px-5"
+                                    className="flex cursor-pointer items-center px-4 text-sm text-black transition-colors hover:bg-brand hover:text-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:px-5"
                                 >
                                     → Sign out
                                 </Link>
@@ -85,7 +85,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         ) : (
                             <Link
                                 href="/login"
-                                className="flex items-center bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                                className="flex items-center bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-black"
                             >
                                 → Sign in
                             </Link>
@@ -110,7 +110,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <div className="flex items-center px-4 py-3 font-mono text-ink-muted sm:px-5">
                     Self-hosted · SQLite + ListenBrainz API
                 </div>
-                <div className="flex items-stretch divide-x divide-black border-l border-black">
+                <div className="flex items-stretch divide-x divide-black border-t border-black sm:border-t-0 sm:border-l">
                     {user && (
                         <Link
                             href="/settings"

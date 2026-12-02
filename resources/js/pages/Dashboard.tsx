@@ -52,14 +52,14 @@ export default function Dashboard({
                 <div
                     role="group"
                     aria-label="Time range"
-                    className="flex items-stretch divide-x divide-black border-t border-black sm:border-t-0 sm:border-l"
+                    className="flex w-full items-stretch divide-x divide-black border-t border-black sm:w-auto sm:border-t-0 sm:border-l"
                 >
                     {RANGES.map((item) => (
                         <button
                             key={item.value}
                             type="button"
                             onClick={() => selectRange(item.value)}
-                            className={`cursor-pointer px-4 py-3 font-mono text-xs transition-colors ${
+                            className={`grow cursor-pointer px-4 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:grow-0 ${
                                 range === item.value
                                     ? 'bg-brand font-medium text-white'
                                     : 'bg-white text-black hover:bg-brand-tint hover:text-brand'
@@ -73,7 +73,7 @@ export default function Dashboard({
 
             {/* Band 1: Metrics & Now Playing frame */}
             <SectionBand label="Overview">
-                <div className={`grid ${now_playing ? 'lg:grid-cols-12' : 'grid-cols-1'}`}>
+                <div className={`grid grow ${now_playing ? 'lg:grid-cols-12' : 'grid-cols-1'}`}>
                     <div
                         className={`${
                             now_playing ? 'lg:col-span-8 lg:border-r lg:border-black' : ''
@@ -150,7 +150,7 @@ export default function Dashboard({
 
             {/* Band 2: Top Artists & Top Tracks */}
             <SectionBand label="Top charts">
-                <div className="grid divide-y divide-black lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+                <div className="grid grow divide-y divide-black lg:grid-cols-2 lg:divide-x lg:divide-y-0">
                     <div className="p-5 sm:p-6">
                         <div className="flex items-baseline justify-between border-b border-black pb-3">
                             <h2 className="text-base font-medium text-black">Top artists</h2>
@@ -233,7 +233,7 @@ export default function Dashboard({
                 </div>
 
                 {recent.length === 0 ? (
-                    <div className="p-10 text-center">
+                    <div className="flex grow flex-col items-center justify-center p-12 text-center">
                         <p className="text-sm font-medium text-black">Your listening log is empty.</p>
                         <p className="mt-1.5 text-xs text-ink-muted">
                             Head to{' '}
@@ -244,7 +244,7 @@ export default function Dashboard({
                         </p>
                     </div>
                 ) : (
-                    <ul className="divide-y divide-black/15">
+                    <ul className="grow divide-y divide-black/15">
                         {recent.map((listen) => (
                             <li
                                 key={listen.id}

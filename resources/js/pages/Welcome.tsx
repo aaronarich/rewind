@@ -39,9 +39,9 @@ export default function Welcome({ allow_registration }: Props) {
                 </div>
 
                 <main className="flex w-full grow flex-col">
-                    <SectionBand label="Get started">
-                        <div className="grid divide-y divide-black lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                            <div className="p-6 sm:p-10 lg:col-span-8">
+                    <SectionBand label="Get started" fill>
+                        <div className="grid grow divide-y divide-black lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+                            <div className="flex flex-col justify-center p-6 sm:p-10 lg:col-span-8">
                                 <h1 className="max-w-xl text-4xl leading-tight font-medium tracking-tight text-black sm:text-6xl">
                                     Own your listening history.
                                 </h1>
@@ -93,8 +93,8 @@ export default function Welcome({ allow_registration }: Props) {
                         </div>
                     </SectionBand>
 
-                    <SectionBand label="Features" last>
-                        <div className="grid divide-y divide-black sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                    <SectionBand label="Features" last fill={false}>
+                        <div className="grid grow divide-y divide-black sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                             <div className="p-6">
                                 <p className="font-mono text-xs text-brand">01</p>
                                 <h2 className="mt-2 text-base font-medium text-black">ListenBrainz API</h2>
@@ -125,7 +125,7 @@ export default function Welcome({ allow_registration }: Props) {
                     <div className="flex items-center px-4 py-3 font-mono text-ink-muted sm:px-5">
                         Self-hosted · SQLite + ListenBrainz API
                     </div>
-                    <div className="flex items-stretch divide-x divide-black border-l border-black">
+                    <div className="flex items-stretch divide-x divide-black border-t border-black sm:border-t-0 sm:border-l">
                         <Link
                             href="/login"
                             className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-brand"

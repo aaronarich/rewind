@@ -37,6 +37,8 @@ export default function History({ listens, search, page, per_page, total, has_mo
     }
 
     const totalPages = Math.max(1, Math.ceil(total / per_page));
+    const startIndex = total === 0 ? 0 : (page - 1) * per_page + 1;
+    const endIndex = Math.min(total, page * per_page);
 
     return (
         <AppLayout>
@@ -48,6 +50,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                     Listening history —{' '}
                     <span className="ml-1.5 font-mono text-xs text-brand tabular-nums">
                         {total.toLocaleString()} {total === 1 ? 'scrobble' : 'scrobbles'}
+                        {search ? ` matching "${search}"` : ''}
                     </span>
                 </div>
 
@@ -82,11 +85,20 @@ export default function History({ listens, search, page, per_page, total, has_mo
 
             <SectionBand label="Archive" last>
                 {listens.length === 0 ? (
-                    <div className="p-12 text-center text-sm text-ink-muted">
-                        {search ? `No scrobbles matched "${search}".` : 'No scrobbles recorded yet.'}
+                    <div className="flex grow flex-col items-center justify-center p-12 text-center text-sm text-ink-muted">
+                        <p>{search ? `No scrobbles matched "${search}".` : 'No scrobbles recorded yet.'}</p>
+                        {search && (
+                            <button
+                                type="button"
+                                onClick={clearSearch}
+                                className="mt-4 cursor-pointer border border-black bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-brand hover:text-white"
+                            >
+                                Reset search
+                            </button>
+                        )}
                     </div>
                 ) : (
-                    <ul className="divide-y divide-black/15">
+                    <ul className="grow divide-y divide-black/15">
                         {listens.map((listen) => (
                             <li
                                 key={listen.id}
@@ -136,11 +148,13 @@ export default function History({ listens, search, page, per_page, total, has_mo
                     </ul>
                 )}
 
-                {totalPages > 1 && (
-                    <div className="flex items-stretch justify-between border-t border-black bg-white text-xs text-black">
-                        <span className="flex items-center px-5 py-3 font-mono tabular-nums sm:px-6">
-                            Page {page} of {totalPages}
-                        </span>
+                <div className="mt-auto flex items-stretch justify-between border-t border-black bg-white text-xs text-black">
+                    <span className="flex items-center px-5 py-3 font-mono text-ink-muted tabular-nums sm:px-6">
+                        {total > 0
+                            ? `Showing ${startIndex}–${endIndex} of ${total.toLocaleString()} · Page ${page}/${totalPages}`
+                            : '0 results'}
+                    </span>
+                    {totalPages > 1 && (
                         <div className="flex items-stretch divide-x divide-black border-l border-black">
                             <button
                                 type="button"
@@ -159,8 +173,8 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                 Next →
                             </button>
                         </div>
-                    </div>
-                )}
+                    )}
+                </div>
             </SectionBand>
         </AppLayout>
     );
