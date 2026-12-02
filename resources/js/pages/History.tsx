@@ -98,54 +98,56 @@ export default function History({ listens, search, page, per_page, total, has_mo
                         )}
                     </div>
                 ) : (
-                    <ul className="grow divide-y divide-black/15">
-                        {listens.map((listen) => (
-                            <li
-                                key={listen.id}
-                                className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-brand-tint sm:px-6"
-                            >
-                                <div className="flex min-w-0 items-center gap-3.5">
-                                    <TrackArtwork
-                                        src={listen.artwork_url}
-                                        alt={listen.release_name ?? listen.track_name}
-                                    />
-                                    <div className="min-w-0">
-                                        <p className="truncate text-sm font-medium text-black group-hover:text-brand">
-                                            {listen.track_name}
-                                        </p>
-                                        <p className="truncate text-xs text-ink-muted">
-                                            {listen.artist_name}
-                                            {listen.release_name ? ` — ${listen.release_name}` : ''}
-                                        </p>
+                    <div className="grow">
+                        <ul className="divide-y divide-black/15 border-b border-black/15">
+                            {listens.map((listen) => (
+                                <li
+                                    key={listen.id}
+                                    className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-brand-tint sm:px-6"
+                                >
+                                    <div className="flex min-w-0 items-center gap-3.5">
+                                        <TrackArtwork
+                                            src={listen.artwork_url}
+                                            alt={listen.release_name ?? listen.track_name}
+                                        />
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-medium text-black group-hover:text-brand">
+                                                {listen.track_name}
+                                            </p>
+                                            <p className="truncate text-xs text-ink-muted">
+                                                {listen.artist_name}
+                                                {listen.release_name ? ` — ${listen.release_name}` : ''}
+                                            </p>
+                                        </div>
                                     </div>
-                                </div>
 
-                                <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
-                                    <span className="hidden border border-black bg-white px-2 py-0.5 font-mono text-xs text-black sm:inline">
-                                        {listen.source}
-                                    </span>
-                                    <span className="hidden font-mono tabular-nums md:inline">
-                                        {formatDurationMs(listen.duration_ms)}
-                                    </span>
-                                    <time
-                                        dateTime={listen.played_at}
-                                        title={listen.played_at}
-                                        className="w-16 text-right font-mono tabular-nums"
-                                    >
-                                        {formatRelativeTime(listen.played_at)}
-                                    </time>
-                                    <button
-                                        type="button"
-                                        onClick={() => removeListen(listen.id)}
-                                        className="cursor-pointer border border-transparent px-2 py-0.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
-                                        title="Delete scrobble"
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+                                    <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
+                                        <span className="hidden border border-black bg-white px-2 py-0.5 font-mono text-xs text-black sm:inline">
+                                            {listen.source}
+                                        </span>
+                                        <span className="hidden font-mono tabular-nums md:inline">
+                                            {formatDurationMs(listen.duration_ms)}
+                                        </span>
+                                        <time
+                                            dateTime={listen.played_at}
+                                            title={listen.played_at}
+                                            className="w-16 text-right font-mono tabular-nums"
+                                        >
+                                            {formatRelativeTime(listen.played_at)}
+                                        </time>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeListen(listen.id)}
+                                            className="cursor-pointer border border-transparent px-2 py-0.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
+                                            title="Delete scrobble"
+                                        >
+                                            Delete
+                                        </button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 )}
 
                 <div className="mt-auto flex items-stretch justify-between border-t border-black bg-white text-xs text-black">
