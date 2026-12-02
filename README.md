@@ -15,7 +15,9 @@ Rewind gives you full ownership of your listening history without relying on Las
   - Encrypted OAuth access & refresh tokens stored locally with AES-256 (`Encrypted<String>`).
   - Scheduled background sync every 15 minutes (`SyncAllSpotifyConnections`) with automatic token refresh, cursor tracking, deduplication, and currently-playing updates.
   - Manual "Sync now" button in Settings and `rewind:sync-spotify` CLI command.
-- **Historical Import CLI:** `rewind:import-spotify <username> <path>` imports Spotify Extended Streaming History JSON exports.
+- **Historical Import CLIs:**
+  - `rewind:import-lastfm <username> <path>` bulk-imports Last.fm CSV or JSON archives (optimized for 200k+ scrobble histories using batched `ON CONFLICT DO NOTHING` inserts).
+  - `rewind:import-spotify <username> <path>` imports Spotify Extended Streaming History JSON exports.
 - **Public Personal Website JSON API (CORS-enabled, `Cache-Control: public, max-age=30`):**
   - `GET /api/users/{username}/now-playing`
   - `GET /api/users/{username}/recent?limit=20&page=1`
@@ -60,6 +62,7 @@ cargo clippy --all-targets                         # Lint Rust code
 cargo fmt                                          # Format Rust code
 cargo run -- rewind:create-user <name> <user> <email>  # Create a user via CLI
 cargo run -- rewind:sync-spotify                   # Trigger Spotify sync from CLI
+cargo run -- rewind:import-lastfm <user> <file>    # Bulk-import Last.fm CSV/JSON archive
 cargo run -- rewind:import-spotify <user> <file>   # Import Spotify Extended History JSON
 npm run types:check                                # TypeScript typecheck
 npm run check                                      # Frontend lint & format check
