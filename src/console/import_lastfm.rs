@@ -215,7 +215,8 @@ struct CsvColumns {
 }
 
 fn parse_lastfm_csv(content: &str) -> (Vec<LastFmEntry>, usize) {
-    let rows = parse_rfc4180_csv(content);
+    let delimiter = detect_csv_delimiter(content);
+    let rows = parse_rfc4180_csv(content, delimiter);
     if rows.is_empty() {
         return (Vec::new(), 0);
     }
@@ -261,6 +262,24 @@ fn parse_lastfm_csv(content: &str) -> (Vec<LastFmEntry>, usize) {
     (entries, skipped)
 }
 
+fn detect_csv_delimiter(content: &str) -> char {
+    let first_line = content.lines().next().unwrap_or_default();
+    let mut in_quotes = false;
+    let mut commas = 0usize;
+    let mut semicolons = 0usize;
+
+    for ch in first_line.chars() {
+        match ch {
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => commas += 1,
+            ';' if !in_quotes => semicolons += 1,
+            _ => {}
+        }
+    }
+
+    if semicolons > commas { ';' } else { ',' }
+}
+
 fn detect_csv_columns(first_row: &[String]) -> (CsvColumns, usize) {
     let lowered: Vec<String> = first_row.iter().map(|cell| cell.trim().to_lowercase()).collect();
 
@@ -272,7 +291,9 @@ fn detect_csv_columns(first_row: &[String]) -> (CsvColumns, usize) {
 
     let artist = find_any(&["artist", "artist_name", "artist name"]);
     let track = find_any(&["track", "track_name", "track name", "song", "name", "title"]);
-    let date = find_any(&["date", "utc_time", "played_at", "timestamp", "time", "listened_at"]);
+    // Also match lastfmstats.com's `Date#<username>` header.
+    let date = find_any(&["date", "utc_time", "played_at", "timestamp", "time", "listened_at"])
+        .or_else(|| lowered.iter().position(|col| col.starts_with("date#")));
     let uts = find_any(&["uts", "unix", "unix_timestamp", "date_uts"]);
 
     if let (Some(artist), Some(track), Some(primary_time)) = (artist, track, date.or(uts)) {
@@ -319,7 +340,7 @@ fn detect_csv_columns(first_row: &[String]) -> (CsvColumns, usize) {
     }
 }
 
-fn parse_rfc4180_csv(input: &str) -> Vec<Vec<String>> {
+fn parse_rfc4180_csv(input: &str, delimiter: char) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
@@ -338,25 +359,21 @@ fn parse_rfc4180_csv(input: &str) -> Vec<Vec<String>> {
             } else {
                 field.push(ch);
             }
-        } else {
-            match ch {
-                '"' if field.is_empty() => in_quotes = true,
-                ',' => {
-                    row.push(std::mem::take(&mut field));
-                }
-                '\r' => {
-                    if chars.peek() == Some(&'\n') {
-                        chars.next();
-                    }
-                    row.push(std::mem::take(&mut field));
-                    rows.push(std::mem::take(&mut row));
-                }
-                '\n' => {
-                    row.push(std::mem::take(&mut field));
-                    rows.push(std::mem::take(&mut row));
-                }
-                _ => field.push(ch),
+        } else if ch == '"' && field.is_empty() {
+            in_quotes = true;
+        } else if ch == delimiter {
+            row.push(std::mem::take(&mut field));
+        } else if ch == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
             }
+            row.push(std::mem::take(&mut field));
+            rows.push(std::mem::take(&mut row));
+        } else if ch == '\n' {
+            row.push(std::mem::take(&mut field));
+            rows.push(std::mem::take(&mut row));
+        } else {
+            field.push(ch);
         }
     }
 

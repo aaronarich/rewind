@@ -154,3 +154,50 @@ async fn import_lastfm_bulk_handles_multi_batch_inserts_and_optional_cross_sourc
 
     Ok(())
 }
+
+#[laravel::test]
+async fn import_lastfm_supports_lastfmstats_json_and_semicolon_csv(_app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    // Exact lastfmstats.com JSON format (`lastfmstats-<user>.json`)
+    let json = r#"{
+        "username": "aarich21",
+        "scrobbles": [
+            {
+                "track": "Weird Fishes/Arpeggi",
+                "artist": "Radiohead",
+                "album": "In Rainbows",
+                "albumId": "abc",
+                "date": 1733076000000
+            }
+        ]
+    }"#;
+
+    let (json_entries, json_skipped) = parse_lastfm_export(json).expect("lastfmstats JSON should parse");
+    assert_eq!(json_entries.len(), 1);
+    assert_eq!(json_skipped, 0);
+    assert_eq!(json_entries[0].artist_name, "Radiohead");
+    assert_eq!(json_entries[0].track_name, "Weird Fishes/Arpeggi");
+    assert_eq!(json_entries[0].release_name.as_deref(), Some("In Rainbows"));
+    assert_eq!(json_entries[0].played_at.as_second(), 1_733_076_000);
+
+    // Exact lastfmstats.com CSV format (`;` delimiter + `Date#<username>` header + ms timestamps)
+    let csv = concat!(
+        "\u{feff}",
+        "Artist;Album;AlbumId;Track;Date#aarich21\r\n",
+        "\"Tyler, The Creator\";\"IGOR\";\"\";\"EARFQUAKE\";1733076300000\r\n",
+    );
+
+    let (csv_entries, csv_skipped) = parse_lastfm_export(csv).expect("lastfmstats CSV should parse");
+    assert_eq!(csv_entries.len(), 1);
+    assert_eq!(csv_skipped, 0);
+    assert_eq!(csv_entries[0].artist_name, "Tyler, The Creator");
+    assert_eq!(csv_entries[0].track_name, "EARFQUAKE");
+    assert_eq!(csv_entries[0].played_at.as_second(), 1_733_076_300);
+
+    let outcome = import_lastfm_entries(user.id, [json_entries, csv_entries].concat(), false).await?;
+    assert_eq!(outcome.recorded, 2);
+    assert_eq!(outcome.duplicates, 0);
+
+    Ok(())
+}
