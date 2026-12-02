@@ -28,6 +28,11 @@ pub enum SpotifyError {
 }
 
 #[derive(Debug, Deserialize)]
+struct TokenErrorBody {
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct TokenResponse {
     pub access_token: String,
     pub expires_in: i64,
@@ -155,17 +160,7 @@ pub async fn exchange_code(config: &Spotify, code: &str) -> Result<TokenResponse
         .await
         .map_err(classify_client_error)?;
 
-    if response.status() == 400 || response.status() == 401 {
-        return Err(SpotifyError::AuthRevoked);
-    }
-
-    if response.status() == 429 {
-        return Err(SpotifyError::RateLimited);
-    }
-
-    if !response.successful() {
-        return Err(SpotifyError::ApiStatus(response.status().as_u16()));
-    }
+    check_token_status(&response)?;
 
     response.json().map_err(|_| SpotifyError::Decode)
 }
@@ -179,17 +174,7 @@ pub async fn refresh_access_token(config: &Spotify, refresh_token: &str) -> Resu
         .await
         .map_err(classify_client_error)?;
 
-    if response.status() == 400 || response.status() == 401 {
-        return Err(SpotifyError::AuthRevoked);
-    }
-
-    if response.status() == 429 {
-        return Err(SpotifyError::RateLimited);
-    }
-
-    if !response.successful() {
-        return Err(SpotifyError::ApiStatus(response.status().as_u16()));
-    }
+    check_token_status(&response)?;
 
     response.json().map_err(|_| SpotifyError::Decode)
 }
@@ -232,11 +217,15 @@ pub async fn currently_playing(access_token: &str) -> Result<Option<CurrentlyPla
         .await
         .map_err(classify_client_error)?;
 
-    if response.status() == 204 || response.text().trim().is_empty() {
+    if response.status() == 204 {
         return Ok(None);
     }
 
     check_api_status(&response)?;
+
+    if response.text().trim().is_empty() {
+        return Ok(None);
+    }
 
     let raw: Value = response.json().map_err(|_| SpotifyError::Decode)?;
     if raw.get("currently_playing_type").and_then(Value::as_str) == Some("episode") {
@@ -246,6 +235,31 @@ pub async fn currently_playing(access_token: &str) -> Result<Option<CurrentlyPla
     let payload: CurrentlyPlayingResponse = serde_json::from_value(raw).map_err(|_| SpotifyError::Decode)?;
 
     Ok(Some(payload))
+}
+
+fn check_token_status(response: &client::Response) -> Result<(), SpotifyError> {
+    if response.successful() {
+        return Ok(());
+    }
+
+    let status = response.status().as_u16();
+    if status == 429 {
+        return Err(SpotifyError::RateLimited);
+    }
+
+    if status == 400 || status == 401 {
+        let error_code = response.json::<TokenErrorBody>().ok().and_then(|body| body.error);
+
+        return match error_code.as_deref() {
+            Some("invalid_grant") => Err(SpotifyError::AuthRevoked),
+            Some("invalid_client") => Err(SpotifyError::Configuration(
+                "Spotify client credentials were rejected (invalid_client).",
+            )),
+            _ => Err(SpotifyError::ApiStatus(status)),
+        };
+    }
+
+    Err(SpotifyError::ApiStatus(status))
 }
 
 fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {

@@ -108,6 +108,19 @@ async fn private_profiles_return_404_on_public_api_and_can_be_toggled(app: Appli
 
     app.get("/api/users/privateuser/recent").await.assert_ok();
 
+    let refreshed = User::find_or_fail(user.id).await?;
+    assert!(refreshed.public_profile);
+
+    app.patch("/settings/visibility")
+        .acting_as(&refreshed)
+        .json(json!({ "public_profile": false }))
+        .await
+        .assert_redirect_to("/settings");
+
+    app.get("/api/users/privateuser/recent").await.assert_not_found();
+    app.get("/api/users/privateuser/now-playing").await.assert_not_found();
+    app.get("/api/users/privateuser/stats").await.assert_not_found();
+
     Ok(())
 }
 

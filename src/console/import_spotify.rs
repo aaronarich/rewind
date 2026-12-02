@@ -35,7 +35,7 @@ pub async fn import_spotify_entries(
     let mut outcome = ImportOutcome::default();
 
     for chunk in entries.chunks(CHUNK_SIZE) {
-        let chunk_outcome = db::transaction(async |_tx| {
+        let chunk_outcome = db::transaction_with_attempts(3, async |_tx| {
             let mut recorded = 0usize;
             let mut skipped = 0usize;
 

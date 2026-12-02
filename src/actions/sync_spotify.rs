@@ -101,11 +101,11 @@ async fn run_sync(connection: &mut SpotifyConnection, config: &Spotify) -> Resul
     let initial_cursor_ms = connection.last_cursor_ms;
     let items = recent.items;
 
-    let (outcome, mut newest_cursor_ms) = db::transaction(async |_tx| {
+    let (outcome, mut newest_cursor_ms) = db::transaction_with_attempts(3, async |_tx| {
         let mut outcome = SyncOutcome::default();
         let mut newest_cursor_ms = initial_cursor_ms;
 
-        for item in items {
+        for item in items.clone() {
             let Ok(played_at) = item.played_at.parse::<Timestamp>() else {
                 outcome.unparseable += 1;
                 tracing::warn!(

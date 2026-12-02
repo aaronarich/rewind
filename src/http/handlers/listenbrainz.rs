@@ -166,8 +166,8 @@ pub async fn submit_listens(Authenticated(user): Authenticated<User>, request: R
                 });
             }
 
-            db::transaction(async |_tx| {
-                for listen in prepared {
+            db::transaction_with_attempts(3, async |_tx| {
+                for listen in prepared.clone() {
                     Listen::record(listen).await?;
                 }
 
@@ -199,13 +199,10 @@ fn validate_track_names(meta: &TrackMetadata) -> Result<(String, String), String
         return Err("artist_name and track_name are required.".to_owned());
     }
 
-    if artist.chars().count() > MAX_FIELD_LEN || track.chars().count() > MAX_FIELD_LEN {
-        return Err(format!(
-            "artist_name and track_name must be at most {MAX_FIELD_LEN} characters."
-        ));
-    }
-
-    Ok((artist.to_owned(), track.to_owned()))
+    Ok((
+        artist.chars().take(MAX_FIELD_LEN).collect(),
+        track.chars().take(MAX_FIELD_LEN).collect(),
+    ))
 }
 
 fn parse_listened_at(value: Option<i64>, max_secs: i64) -> Result<Timestamp, String> {

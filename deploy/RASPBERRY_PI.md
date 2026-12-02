@@ -12,6 +12,7 @@ npm ci
 npm run build
 cargo build --release
 ```
+The compiled binary is at `target/release/rewind`.
 
 ### Option B: Cross-compile from your laptop/desktop (fastest)
 Using [`cross`](https://github.com/cross-rs/cross) or `cargo-zigbuild`:
@@ -20,23 +21,30 @@ npm ci
 npm run build
 cargo zigbuild --release --target aarch64-unknown-linux-gnu
 ```
-The binary will be at `target/aarch64-unknown-linux-gnu/release/rewind`.
+The compiled binary is at `target/aarch64-unknown-linux-gnu/release/rewind`.
 
 ## 2. Install on the Raspberry Pi
 
+Install `sqlite3` (used by the backup script) and `rsync` (keeps asset upgrades clean without nesting directories):
+
+```sh
+sudo apt-get update && sudo apt-get install -y sqlite3 rsync
+```
+
+Create the service user and install the binary and assets (substitute `target/aarch64-unknown-linux-gnu/release/rewind` if cross-compiled):
+
 ```sh
 sudo useradd --system --create-home --home-dir /opt/rewind --shell /usr/sbin/nologin rewind
-sudo mkdir -p /opt/rewind/{database,deploy,resources,storage/app,storage/logs,storage/backups}
+sudo mkdir -p /opt/rewind/{database,deploy,public,resources/views,storage/app,storage/logs,storage/backups}
 
 # Copy binary, built frontend assets, root views, backup script, and env template
-sudo cp target/release/rewind /opt/rewind/rewind
-sudo cp -r public /opt/rewind/public
-sudo cp -r resources/views /opt/rewind/resources/views
-sudo cp deploy/backup-sqlite.sh /opt/rewind/deploy/backup-sqlite.sh
-sudo cp .env.example /opt/rewind/.env
+sudo install -m 755 target/release/rewind /opt/rewind/rewind
+sudo rsync -a --delete public/ /opt/rewind/public/
+sudo rsync -a --delete resources/views/ /opt/rewind/resources/views/
+sudo install -m 750 deploy/backup-sqlite.sh /opt/rewind/deploy/backup-sqlite.sh
+sudo cp -n .env.example /opt/rewind/.env
 
 sudo chown -R rewind:rewind /opt/rewind
-sudo chmod 750 /opt/rewind/deploy/backup-sqlite.sh
 sudo chmod 600 /opt/rewind/.env
 ```
 
@@ -61,7 +69,7 @@ SPOTIFY_CLIENT_SECRET=
 SPOTIFY_REDIRECT_URI="https://rewind.yourdomain.com/connections/spotify/callback"
 ```
 
-Generate the app key, run migrations, and create your account from `/opt/rewind`:
+Generate the app key, run migrations, and create your account from `/opt/rewind` (omitting `--password` prompts interactively without saving your password to shell history):
 ```sh
 sudo -u rewind sh -c 'cd /opt/rewind && ./rewind key:generate && ./rewind migrate --force'
 sudo -u rewind sh -c 'cd /opt/rewind && ./rewind rewind:create-user "Your Name" yourusername you@example.com'
