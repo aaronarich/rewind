@@ -150,19 +150,19 @@ export default function History({ listens, search, page, per_page, total, has_mo
                     </div>
                 )}
 
-                <div className="mt-auto flex items-stretch justify-between border-t border-black bg-white text-xs text-black">
-                    <span className="flex items-center px-5 py-3 font-mono text-ink-muted tabular-nums sm:px-6">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-black sm:px-6">
+                    <span className="font-mono text-ink-muted tabular-nums">
                         {total > 0
                             ? `Showing ${startIndex}–${endIndex} of ${total.toLocaleString()} · Page ${page}/${totalPages}`
                             : '0 results'}
                     </span>
                     {totalPages > 1 && (
-                        <div className="flex items-stretch divide-x divide-black border-l border-black">
+                        <div className="inline-flex items-stretch divide-x divide-black border border-black">
                             <button
                                 type="button"
                                 disabled={page <= 1}
                                 onClick={() => goToPage(page - 1)}
-                                className="cursor-pointer bg-white px-4 py-3 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
+                                className="cursor-pointer bg-white px-3.5 py-1.5 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
                             >
                                 ← Previous
                             </button>
@@ -170,7 +170,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                 type="button"
                                 disabled={!has_more}
                                 onClick={() => goToPage(page + 1)}
-                                className="cursor-pointer bg-white px-4 py-3 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
+                                className="cursor-pointer bg-white px-3.5 py-1.5 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
                             >
                                 Next →
                             </button>
