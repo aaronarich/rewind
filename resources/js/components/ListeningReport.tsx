@@ -158,7 +158,7 @@ export default function ListeningReport({
             {/* Band 2: Top Artists & Top Tracks */}
             <SectionBand label="Top charts">
                 <div className="grid grow divide-y divide-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                    <div className="p-5 sm:p-6">
+                    <div className="min-w-0 p-5 sm:p-6">
                         <div className="flex items-baseline justify-between border-b border-rule pb-3">
                             <h2 className="text-base font-medium text-ink">Top artists</h2>
                             <span className="font-mono text-xs text-ink-muted uppercase">Plays</span>
@@ -194,7 +194,7 @@ export default function ListeningReport({
                         )}
                     </div>
 
-                    <div className="p-5 sm:p-6">
+                    <div className="min-w-0 p-5 sm:p-6">
                         <div className="flex items-baseline justify-between border-b border-rule pb-3">
                             <h2 className="text-base font-medium text-ink">Top tracks</h2>
                             <span className="font-mono text-xs text-ink-muted uppercase">Plays</span>
