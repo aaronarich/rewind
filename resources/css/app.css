@@ -26,6 +26,13 @@
     --color-surface: #fafafa;
 
     --animate-pop: pop 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    --animate-fade: fade 120ms ease-out;
+
+    @keyframes fade {
+        from {
+            opacity: 0;
+        }
+    }
 
     @keyframes pop {
         from {

@@ -109,6 +109,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                         <TrackArtwork
                                             src={listen.artwork_url}
                                             alt={listen.release_name ?? listen.track_name}
+                                            artist={listen.artist_name}
                                         />
                                         <div className="min-w-0">
                                             <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
@@ -121,7 +122,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                         </div>
                                     </div>
 
-                                    <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
+                                    <div className="flex shrink-0 items-center gap-2 text-xs text-ink-muted sm:gap-4">
                                         <span className="hidden border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-ink sm:inline">
                                             {listen.source}
                                         </span>
@@ -131,15 +132,15 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                         <time
                                             dateTime={listen.played_at}
                                             title={listen.played_at}
-                                            className="w-16 text-right font-mono tabular-nums"
+                                            className="w-14 text-right font-mono tabular-nums sm:w-16"
                                         >
                                             {formatRelativeTime(listen.played_at)}
                                         </time>
                                         <button
                                             type="button"
                                             onClick={() => removeListen(listen.id)}
-                                            className="cursor-pointer border border-transparent px-2 py-0.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
-                                            title="Delete scrobble"
+                                            className="cursor-pointer border border-transparent px-2 py-2.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-accent sm:py-0.5"
+                                            aria-label={`Delete scrobble of ${listen.track_name}`}
                                         >
                                             Delete
                                         </button>
@@ -162,7 +163,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                 type="button"
                                 disabled={page <= 1}
                                 onClick={() => goToPage(page - 1)}
-                                className="cursor-pointer bg-paper px-3.5 py-1.5 text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink"
+                                className="min-h-11 cursor-pointer bg-paper px-4 py-1.5 text-ink sm:min-h-0 sm:px-3.5 transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink"
                             >
                                 ← Previous
                             </button>
@@ -170,7 +171,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                 type="button"
                                 disabled={!has_more}
                                 onClick={() => goToPage(page + 1)}
-                                className="cursor-pointer bg-paper px-3.5 py-1.5 text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink"
+                                className="min-h-11 cursor-pointer bg-paper px-4 py-1.5 text-ink sm:min-h-0 sm:px-3.5 transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink"
                             >
                                 Next →
                             </button>

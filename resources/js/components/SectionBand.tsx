@@ -15,9 +15,14 @@ export default function SectionBand({
 
     return (
         <section
+            aria-label={label}
             className={`flex flex-col md:flex-row ${last ? '' : 'border-b border-rule'} ${shouldFill ? 'grow' : ''}`}
         >
-            <div className="flex shrink-0 items-center border-b border-rule px-4 py-2.5 md:w-11 md:flex-col md:justify-center md:border-r md:border-b-0 md:px-0 md:py-6">
+            {/* On small screens the gutter would become a strip repeating the heading below it, so the name moves to aria-label. */}
+            <div
+                aria-hidden="true"
+                className="hidden shrink-0 items-center md:flex md:w-11 md:flex-col md:justify-center md:border-r md:border-rule md:py-6"
+            >
                 <span className="md:vertical-label shrink-0 whitespace-nowrap text-xs leading-none font-medium tracking-wide text-ink">
                     {label}
                 </span>

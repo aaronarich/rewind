@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useArtworkLightbox } from './ArtworkLightbox';
 import DitheredImage from './DitheredImage';
 
 const PREVIEW_SIZE = 224;
@@ -62,7 +63,9 @@ function useCursorPreview(src: string | null) {
               )
             : null;
 
-    return { preview, handlers: { onPointerEnter: track, onPointerMove: track, onPointerLeave: () => setOpen(false) } };
+    const close = () => setOpen(false);
+
+    return { preview, close, handlers: { onPointerEnter: track, onPointerMove: track, onPointerLeave: close } };
 }
 
 // Spotify serves each cover at several sizes behind one id; thumbnails only need the 300px one, not the 640px default.
@@ -73,29 +76,45 @@ function thumbnail(src: string): string {
 export default function TrackArtwork({
     src,
     alt,
+    artist,
     size = 'sm',
     accent = false,
 }: {
     src: string | null;
     alt: string;
+    /** Shown under the cover when it is opened large. */
+    artist?: string;
     size?: 'sm' | 'lg';
     accent?: boolean;
 }) {
     const dims = size === 'lg' ? 'size-20' : 'size-10';
-    const { preview, handlers } = useCursorPreview(src);
+    const { preview, close, handlers } = useCursorPreview(src);
+    const { open, lightbox } = useArtworkLightbox(src, alt, artist);
 
     if (src) {
         return (
-            <span className="block shrink-0" {...handlers}>
-                <DitheredImage
-                    src={thumbnail(src)}
-                    alt={alt}
-                    pixels={size === 'lg' ? 56 : 32}
-                    reveal={false}
-                    className={`${dims} border border-rule`}
-                />
-                {preview}
-            </span>
+            <>
+                <button
+                    type="button"
+                    aria-label={`View cover: ${alt}`}
+                    onClick={() => {
+                        close();
+                        open();
+                    }}
+                    className="block shrink-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    {...handlers}
+                >
+                    <DitheredImage
+                        src={thumbnail(src)}
+                        alt=""
+                        pixels={size === 'lg' ? 56 : 32}
+                        reveal={false}
+                        className={`${dims} border border-rule`}
+                    />
+                    {preview}
+                </button>
+                {lightbox}
+            </>
         );
     }
 

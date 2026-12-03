@@ -29,59 +29,59 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     return (
         <div className="flex min-h-screen flex-col bg-paper text-ink">
             <header className="sticky top-0 z-20 border-b border-rule bg-paper">
-                <div className="flex min-h-12 w-full items-stretch justify-between">
-                    <div className="flex min-w-0 items-stretch divide-x divide-rule">
-                        <Link
-                            href={user ? '/dashboard' : '/'}
-                            className="flex shrink-0 items-center gap-2.5 px-4 text-sm font-medium text-ink transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
+                <div className="flex w-full flex-wrap items-stretch">
+                    <Link
+                        href={user ? '/dashboard' : '/'}
+                        className="flex min-h-12 shrink-0 items-center gap-2.5 border-r border-rule px-4 text-sm font-medium text-ink transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
+                    >
+                        <BrandMark size="sm" />
+                        <span className="underline decoration-1 underline-offset-4">Rewind</span>
+                    </Link>
+
+                    {user ? (
+                        // Three tabs don't fit beside the brand and Sign out on a phone, so there they take a row of
+                        // their own, each a third of the width.
+                        <nav
+                            aria-label="Primary"
+                            className="order-last grid w-full grid-cols-3 divide-x divide-rule border-t border-rule sm:order-none sm:flex sm:w-auto sm:items-stretch sm:border-t-0 sm:border-r"
                         >
-                            <BrandMark size="sm" />
-                            <span className="underline decoration-1 underline-offset-4">Rewind</span>
-                        </Link>
+                            {navItems.map((item) => {
+                                const active = currentPath === item.href;
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        aria-current={active ? 'page' : undefined}
+                                        className={`flex min-h-11 items-center justify-center px-4 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:min-h-0 sm:px-5 ${
+                                            active
+                                                ? 'bg-brand font-medium text-white'
+                                                : 'bg-paper text-ink hover:bg-brand-tint hover:text-accent'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </Link>
+                                );
+                            })}
+                        </nav>
+                    ) : (
+                        <div className="hidden items-center px-5 text-sm text-ink sm:flex">
+                            Self-hosted music scrobbler &amp; listening history API.
+                        </div>
+                    )}
 
-                        {user ? (
-                            <nav
-                                aria-label="Primary"
-                                className="flex items-stretch divide-x divide-rule overflow-x-auto border-r border-rule"
-                            >
-                                {navItems.map((item) => {
-                                    const active = currentPath === item.href;
-                                    return (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            className={`flex items-center px-4 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5 ${
-                                                active
-                                                    ? 'bg-brand font-medium text-white'
-                                                    : 'bg-paper text-ink hover:bg-brand-tint hover:text-accent'
-                                            }`}
-                                        >
-                                            {item.label}
-                                        </Link>
-                                    );
-                                })}
-                            </nav>
-                        ) : (
-                            <div className="hidden items-center px-5 text-sm text-ink sm:flex">
-                                Self-hosted music scrobbler &amp; listening history API.
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Overlaps the nav's right rule by 1px when the nav scrolls on narrow screens, so the two don't double up. */}
-                    <div className="-ml-px flex shrink-0 items-stretch divide-x divide-rule border-l border-rule">
+                    <div className="ml-auto flex shrink-0 items-stretch divide-x divide-rule border-l border-rule">
                         {user ? (
                             <>
                                 {user.public_profile ? (
                                     <Link
                                         href={`/user/${user.username}`}
                                         title="View your public profile"
-                                        className="hidden min-w-28 items-center justify-center px-4 font-mono text-xs text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:flex"
+                                        className="flex min-w-28 items-center justify-center px-4 font-mono text-xs text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                                     >
                                         @{user.username}
                                     </Link>
                                 ) : (
-                                    <span className="hidden min-w-28 items-center justify-center px-4 font-mono text-xs text-ink sm:flex">
+                                    <span className="flex min-w-28 items-center justify-center px-4 font-mono text-xs text-ink">
                                         @{user.username}
                                     </span>
                                 )}
@@ -122,7 +122,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <div className="flex items-center px-4 py-3 font-mono text-ink-muted sm:px-5">
                     Self-hosted · SQLite + ListenBrainz API
                 </div>
-                <div className="flex items-stretch divide-x divide-rule border-t border-rule sm:border-t-0 sm:border-l">
+                <div className="flex w-full items-stretch divide-x divide-rule border-t border-rule max-sm:*:flex-1 max-sm:*:justify-center sm:w-auto sm:border-t-0 sm:border-l">
                     <ThemeToggle className="px-4 py-3 sm:w-28 sm:justify-center sm:px-0" />
                     {user && (
                         <Link

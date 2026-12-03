@@ -2,6 +2,7 @@ import { router, usePoll } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { ListenItem, ListeningStats, NowPlayingItem, RankedAlbum } from '../types/rewind';
 import { formatDurationMs, formatHours, formatRelativeTime } from '../types/rewind';
+import { useArtworkLightbox } from './ArtworkLightbox';
 import DitheredImage from './DitheredImage';
 import SectionBand from './SectionBand';
 import TrackArtwork from './TrackArtwork';
@@ -129,6 +130,7 @@ export default function ListeningReport({
                                 <TrackArtwork
                                     src={now_playing.artwork_url}
                                     alt={now_playing.release_name ?? now_playing.track_name}
+                                    artist={now_playing.artist_name}
                                     size="lg"
                                     accent
                                 />
@@ -277,6 +279,7 @@ export default function ListeningReport({
                                     <TrackArtwork
                                         src={listen.artwork_url}
                                         alt={listen.release_name ?? listen.track_name}
+                                        artist={listen.artist_name}
                                     />
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
@@ -313,6 +316,13 @@ export default function ListeningReport({
 }
 
 function AlbumTile({ album, rank }: { album: RankedAlbum; rank: number }) {
+    const plays = `${album.plays.toLocaleString()} ${album.plays === 1 ? 'play' : 'plays'}`;
+    const { open, lightbox } = useArtworkLightbox(
+        album.artwork_url,
+        album.release_name,
+        `${album.artist_name} · ${plays}`,
+    );
+
     return (
         <li className={`group relative aspect-square overflow-hidden bg-brand ${ALBUM_CELL_RULES}`}>
             {album.artwork_url ? (
@@ -335,10 +345,17 @@ function AlbumTile({ album, rank }: { album: RankedAlbum; rank: number }) {
                 <span className="font-mono text-xs text-white/70">{String(rank).padStart(2, '0')}</span>
                 <p className="mt-1 line-clamp-2 text-sm leading-snug font-medium sm:text-base">{album.release_name}</p>
                 <p className="mt-0.5 truncate text-xs text-white/85 sm:text-sm">{album.artist_name}</p>
-                <p className="mt-1 font-mono text-xs text-white/85 tabular-nums">
-                    {album.plays.toLocaleString()} {album.plays === 1 ? 'play' : 'plays'}
-                </p>
+                <p className="mt-1 font-mono text-xs text-white/85 tabular-nums">{plays}</p>
             </div>
+            {album.artwork_url && (
+                <button
+                    type="button"
+                    aria-label={`View cover: ${album.release_name}`}
+                    onClick={open}
+                    className="absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
+                />
+            )}
+            {lightbox}
         </li>
     );
 }

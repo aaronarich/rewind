@@ -95,7 +95,7 @@ export default function Welcome({ allow_registration, sample_track, recent_track
                 <main className="flex w-full grow flex-col">
                     <SectionBand label="Get started" fill>
                         <div className="grid grow divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                            <div className="flex flex-col justify-center p-6 sm:p-10 lg:col-span-8">
+                            <div className="flex min-w-0 flex-col justify-center p-6 sm:p-10 lg:col-span-8">
                                 <h1 className="max-w-xl text-4xl leading-tight font-medium tracking-tight text-ink sm:text-6xl">
                                     Own your listening history.
                                 </h1>
@@ -122,7 +122,7 @@ export default function Welcome({ allow_registration, sample_track, recent_track
                                 </div>
                             </div>
 
-                            <div className="flex flex-col bg-paper lg:col-span-4">
+                            <div className="flex min-w-0 flex-col bg-paper lg:col-span-4">
                                 <div className="flex items-center justify-between border-b border-rule bg-brand px-4 py-2 font-mono text-xs text-white uppercase">
                                     <span>Public API preview</span>
                                     <span>200 OK</span>
@@ -169,7 +169,7 @@ export default function Welcome({ allow_registration, sample_track, recent_track
                     <div className="flex items-center px-4 py-3 font-mono text-ink-muted sm:px-5">
                         Self-hosted · SQLite + ListenBrainz API
                     </div>
-                    <div className="flex items-stretch divide-x divide-rule border-t border-rule sm:border-t-0 sm:border-l">
+                    <div className="flex w-full items-stretch divide-x divide-rule border-t border-rule max-sm:*:flex-1 max-sm:*:justify-center sm:w-auto sm:border-t-0 sm:border-l">
                         <ThemeToggle className="px-4 py-3" />
                         <Link
                             href="/login"
