@@ -14,6 +14,11 @@ interface Props {
     spotify_last_synced_at: string | null;
 }
 
+// Rules are drawn on the cells, the same way the Overview columns draw theirs, so the two grids' dividers share
+// one set of column edges. A gap would take its pixels out of the row first and shift every divider.
+const ALBUM_CELL_RULES =
+    'border-black max-sm:even:border-l sm:[&:not(:nth-child(4n))]:border-r max-sm:[&:not(:nth-last-child(-n+2))]:border-b sm:[&:not(:nth-last-child(-n+4))]:border-b';
+
 const RANGES = [
     { value: '7d', label: '7D' },
     { value: '30d', label: '30D' },
@@ -59,7 +64,7 @@ export default function Dashboard({
                             key={item.value}
                             type="button"
                             onClick={() => selectRange(item.value)}
-                            className={`grow cursor-pointer px-4 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:grow-0 ${
+                            className={`grow cursor-pointer px-4 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:w-14 sm:grow-0 sm:px-0 ${
                                 range === item.value
                                     ? 'bg-brand font-medium text-white'
                                     : 'bg-white text-black hover:bg-brand-tint hover:text-brand'
@@ -231,7 +236,7 @@ export default function Dashboard({
                 {stats.top_albums.length === 0 ? (
                     <p className="px-5 py-5 text-sm text-ink-muted sm:px-6">No albums recorded for this range yet.</p>
                 ) : (
-                    <ul className="grid grid-cols-2 gap-px bg-black sm:grid-cols-4">
+                    <ul className="grid grid-cols-2 sm:grid-cols-4">
                         {stats.top_albums.map((album, index) => (
                             <AlbumTile
                                 key={`${album.artist_name}-${album.release_name}`}
@@ -240,7 +245,11 @@ export default function Dashboard({
                             />
                         ))}
                         {Array.from({ length: (4 - (stats.top_albums.length % 4)) % 4 }, (_, index) => (
-                            <li key={`filler-${index}`} aria-hidden="true" className="aspect-square bg-white" />
+                            <li
+                                key={`filler-${index}`}
+                                aria-hidden="true"
+                                className={`aspect-square bg-white ${ALBUM_CELL_RULES}`}
+                            />
                         ))}
                     </ul>
                 )}
@@ -314,7 +323,7 @@ export default function Dashboard({
 
 function AlbumTile({ album, rank }: { album: RankedAlbum; rank: number }) {
     return (
-        <li className="group relative aspect-square overflow-hidden bg-brand">
+        <li className={`group relative aspect-square overflow-hidden bg-brand ${ALBUM_CELL_RULES}`}>
             {album.artwork_url ? (
                 <img
                     src={album.artwork_url}

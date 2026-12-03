@@ -67,17 +67,18 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         )}
                     </div>
 
-                    <div className="flex shrink-0 items-stretch divide-x divide-black border-l border-black">
+                    {/* Overlaps the nav's right rule by 1px when the nav scrolls on narrow screens, so the two don't double up. */}
+                    <div className="-ml-px flex shrink-0 items-stretch divide-x divide-black border-l border-black">
                         {user ? (
                             <>
-                                <span className="hidden items-center px-4 font-mono text-xs text-black sm:flex">
+                                <span className="hidden min-w-28 items-center justify-center px-4 font-mono text-xs text-black sm:flex">
                                     @{user.username}
                                 </span>
                                 <Link
                                     href="/logout"
                                     method="post"
                                     as="button"
-                                    className="flex cursor-pointer items-center px-4 text-sm text-black transition-colors hover:bg-brand hover:text-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:px-5"
+                                    className="flex cursor-pointer items-center px-4 text-sm text-black transition-colors hover:bg-brand hover:text-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:w-28 sm:justify-center sm:px-0"
                                 >
                                     → Sign out
                                 </Link>
@@ -85,7 +86,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         ) : (
                             <Link
                                 href="/login"
-                                className="flex items-center bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-black"
+                                className="flex items-center bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-black sm:w-28 sm:justify-center sm:px-0"
                             >
                                 → Sign in
                             </Link>
@@ -114,12 +115,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {user && (
                         <Link
                             href="/settings"
-                            className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-brand"
+                            className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-brand sm:w-28 sm:justify-center sm:px-0"
                         >
                             → <span className="ml-1.5 underline decoration-1 underline-offset-4">API settings</span>
                         </Link>
                     )}
-                    <div className="flex items-center px-4 py-3 font-mono">Rewind</div>
+                    <div className="flex items-center px-4 py-3 font-mono sm:w-28 sm:justify-center sm:px-0">
+                        Rewind
+                    </div>
                 </div>
             </footer>
         </div>

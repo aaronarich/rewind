@@ -93,7 +93,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                     <div className="p-5 sm:p-6 lg:col-span-4">
                         <p className="font-mono text-xs text-brand">01</p>
                         <h2 className="mt-2 text-base font-medium text-black">Scrobbler API tokens</h2>
-                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                        <p className="mt-2 text-sm leading-6 text-ink-muted">
                             Use a token with Web Scrobbler, Pano Scrobbler, Navidrome, or any ListenBrainz-compatible
                             client pointed at{' '}
                             <code className="border border-black/20 bg-surface px-1.5 py-0.5 font-mono text-xs text-black">
@@ -164,7 +164,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                     <div className="p-5 sm:p-6 lg:col-span-4">
                         <p className="font-mono text-xs text-brand">02</p>
                         <h2 className="mt-2 text-base font-medium text-black">Spotify scheduled sync</h2>
-                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                        <p className="mt-2 text-sm leading-6 text-ink-muted">
                             Automatically polls Spotify&apos;s recently played endpoint every 15 minutes and stores
                             encrypted OAuth tokens locally.
                         </p>
@@ -258,7 +258,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                     <div className="p-5 sm:p-6 lg:col-span-4">
                         <p className="font-mono text-xs text-brand">03</p>
                         <h2 className="mt-2 text-base font-medium text-black">Public personal website API</h2>
-                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                        <p className="mt-2 text-sm leading-6 text-ink-muted">
                             {public_profile
                                 ? 'CORS-enabled, cache-friendly JSON endpoints you can fetch directly from your personal site.'
                                 : 'Disabled — public API endpoints currently return 404 for your username.'}

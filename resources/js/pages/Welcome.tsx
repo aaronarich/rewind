@@ -73,7 +73,7 @@ export default function Welcome({ allow_registration }: Props) {
                                     <span>Public API preview</span>
                                     <span>200 OK</span>
                                 </div>
-                                <pre className="grow overflow-x-auto p-5 font-mono text-xs leading-relaxed text-black">
+                                <pre className="grow overflow-x-auto p-5 font-mono text-xs leading-5 text-black">
                                     {`GET /api/users/aaron/now-playing
 
 {
@@ -98,14 +98,14 @@ export default function Welcome({ allow_registration }: Props) {
                             <div className="p-6">
                                 <p className="font-mono text-xs text-brand">01</p>
                                 <h2 className="mt-2 text-base font-medium text-black">ListenBrainz API</h2>
-                                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                                <p className="mt-2 text-sm leading-6 text-ink-muted">
                                     Point Web Scrobbler, Pano Scrobbler, or Navidrome straight at your Raspberry Pi.
                                 </p>
                             </div>
                             <div className="p-6">
                                 <p className="font-mono text-xs text-brand">02</p>
                                 <h2 className="mt-2 text-base font-medium text-black">Spotify Sync</h2>
-                                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                                <p className="mt-2 text-sm leading-6 text-ink-muted">
                                     Scheduled background polling keeps your recently played tracks archived
                                     automatically.
                                 </p>
@@ -113,7 +113,7 @@ export default function Welcome({ allow_registration }: Props) {
                             <div className="p-6">
                                 <p className="font-mono text-xs text-brand">03</p>
                                 <h2 className="mt-2 text-base font-medium text-black">Website JSON API</h2>
-                                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                                <p className="mt-2 text-sm leading-6 text-ink-muted">
                                     Clean endpoints for now playing, recent plays, and listening stats.
                                 </p>
                             </div>
