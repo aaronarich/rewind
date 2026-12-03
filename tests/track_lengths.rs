@@ -287,10 +287,9 @@ async fn track_lengths_keep_musicbrainz_answers_while_spotify_is_rate_limited(ap
         .into_iter()
         .filter(|(request, _)| request.url().contains("api.spotify.com"))
         .count();
-    // One search, with its two retries.
     assert_eq!(
-        spotify_requests, 3,
-        "Spotify should be left alone once a search is rate limited"
+        spotify_requests, 1,
+        "a 429 should not be retried, and Spotify is left alone after it"
     );
 
     Ok(())

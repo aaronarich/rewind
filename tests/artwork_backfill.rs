@@ -592,7 +592,10 @@ async fn backfill_carries_on_without_spotify_once_it_is_rate_limited(app: Applic
             "accounts.spotify.com/api/token",
             json!({ "access_token": "app-token", "token_type": "Bearer", "expires_in": 3600 }),
         )
-        .with("api.spotify.com/*", 429)
+        .with(
+            "api.spotify.com/*",
+            client::response().status(429).header("retry-after", "28765"),
+        )
         .prevent_stray_requests();
 
     app.command("rewind:backfill-artwork -v")
@@ -613,11 +616,78 @@ async fn backfill_carries_on_without_spotify_once_it_is_rate_limited(app: Applic
         .into_iter()
         .filter(|(request, _)| request.url().contains("api.spotify.com"))
         .count();
-    // One search, with its two retries.
     assert_eq!(
-        spotify_searches, 3,
-        "Spotify should be left alone once a search is rate limited"
+        spotify_searches, 1,
+        "a 429 should not be retried, and Spotify is left alone after it"
     );
+
+    // The lockout Spotify asked for outlives the run, so the next one stays away too.
+    assert!(cache::has("spotify-catalog-rate-limited").await?);
+    let spotify_requests = || {
+        http.recorded()
+            .into_iter()
+            .filter(|(request, _)| request.url().contains("api.spotify.com"))
+            .count()
+    };
+
+    app.travel(7.hours());
+    app.command("rewind:backfill-artwork").await.assert_successful();
+    assert_eq!(spotify_requests(), 1);
+
+    app.travel(2.hours());
+    app.command("rewind:backfill-artwork").await.assert_successful();
+    assert_eq!(
+        spotify_requests(),
+        2,
+        "Spotify should be asked again once the lockout has passed"
+    );
+
+    Ok(())
+}
+
+fn app_with_a_spotify_budget_of_one() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("SPOTIFY_CLIENT_ID", "test-client-id"),
+            ("SPOTIFY_CLIENT_SECRET", "test-client-secret"),
+            ("SPOTIFY_CATALOG_DAILY_LIMIT", "1"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = app_with_a_spotify_budget_of_one)]
+async fn backfill_stops_asking_spotify_once_the_daily_budget_is_spent(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    listen(&user, "Hovvdy", Some("Billboard"), "Petal").await?;
+    listen(&user, "Hovvdy", Some("Taster"), "Problem").await?;
+
+    let http = client::fake()
+        .with("musicbrainz.org/*", release_groups(&[]))
+        .with("itunes.apple.com/*", itunes_albums(&[]))
+        .with(
+            "accounts.spotify.com/api/token",
+            json!({ "access_token": "app-token", "token_type": "Bearer", "expires_in": 3600 }),
+        )
+        .with("api.spotify.com/v1/search*", spotify_albums(&[]))
+        .prevent_stray_requests();
+
+    app.command("rewind:backfill-artwork -v")
+        .await
+        .assert_successful()
+        .assert_error_output_contains(
+            "Looked up 2 releases (0 found, 1 missing, 0 failed, 1 skipped while Spotify was rate limited)",
+        );
+
+    let spotify_searches = http
+        .recorded()
+        .into_iter()
+        .filter(|(request, _)| request.url().contains("api.spotify.com"))
+        .count();
+    assert_eq!(spotify_searches, 1);
+    // Only the release Spotify answered for is recorded as missing.
+    app.assert_database_count("artworks", 1).await;
 
     Ok(())
 }

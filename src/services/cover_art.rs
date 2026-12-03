@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use laravel::http::client::{self, Backoff, Error};
 use laravel::prelude::*;
-use laravel::task;
+use laravel::{cache, task};
 use serde::Deserialize;
 
 use crate::config::services::{CoverArt, Spotify};
@@ -14,9 +14,15 @@ const ITUNES_SEARCH_URL: &str = "https://itunes.apple.com/search";
 // MusicBrainz allows one request per second and iTunes roughly twenty per minute...
 pub(crate) const MUSICBRAINZ_INTERVAL: Duration = Duration::from_millis(1_100);
 const ITUNES_INTERVAL: Duration = Duration::from_millis(3_100);
-pub(crate) const SPOTIFY_INTERVAL: Duration = Duration::from_millis(1_000);
-// A 429 from Spotify outlasts quick retries, so a run does without it for a while instead of failing every lookup.
-const SPOTIFY_RATE_LIMIT_PAUSE: Duration = Duration::from_secs(15 * 60);
+// Spotify publishes no numbers and answers steady use with lockouts that last hours, so it is asked slowly.
+pub(crate) const SPOTIFY_INTERVAL: Duration = Duration::from_millis(5_000);
+// Shared through the cache, so every backfill run and nightly job leaves Spotify alone until a lockout ends.
+const SPOTIFY_RATE_LIMIT_KEY: &str = "spotify-catalog-rate-limited";
+const SPOTIFY_DAILY_COUNT_KEY: &str = "spotify-catalog-requests";
+// For a 429 without a `Retry-After` header.
+const SPOTIFY_DEFAULT_PAUSE: Duration = Duration::from_secs(15 * 60);
+const SPOTIFY_PAUSE_MARGIN: Duration = Duration::from_secs(60);
+const SPOTIFY_LONGEST_PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 // MusicBrainz sheds load with 503s that often outlast a couple of quick retries...
 pub(crate) const SEARCH_ATTEMPTS: u32 = 5;
@@ -204,6 +210,8 @@ pub(crate) struct SpotifyCatalog {
     token: Option<(String, Instant)>,
     throttle: Throttle,
     rate_limited_until: Option<Instant>,
+    /// The UTC day whose request budget is spent.
+    budget_spent_on: Option<String>,
 }
 
 impl SpotifyCatalog {
@@ -214,6 +222,7 @@ impl SpotifyCatalog {
             token: None,
             throttle: Throttle::every(interval),
             rate_limited_until: None,
+            budget_spent_on: None,
         })
     }
 
@@ -221,33 +230,72 @@ impl SpotifyCatalog {
         let token = self.ready().await?;
         let result = spotify::album_tracks(&token, album_id).await;
 
-        self.note(result)
+        self.note(result).await
     }
 
     pub(crate) async fn search(&mut self, query: &str) -> Result<Vec<SpotifyAlbum>, SpotifyError> {
         let token = self.ready().await?;
         let result = spotify::search_albums(&token, query).await;
 
-        self.note(result)
+        self.note(result).await
     }
 
-    /// A token for the next request, or `RateLimited` without asking Spotify while a rate limit is being waited out.
+    /// A token for the next request, or `RateLimited` without asking Spotify while a lockout is being waited out or
+    /// the day's request budget is spent.
     async fn ready(&mut self) -> Result<String, SpotifyError> {
-        if self.rate_limited_until.is_some_and(|until| Instant::now() < until) {
-            return Err(SpotifyError::RateLimited);
+        if self.is_paused().await || !self.spend_budget().await {
+            return Err(SpotifyError::RateLimited { retry_after: None });
         }
 
         self.throttle.wait().await;
         let token = self.token().await;
 
-        self.note(token)
+        self.note(token).await
     }
 
-    fn note<T>(&mut self, result: Result<T, SpotifyError>) -> Result<T, SpotifyError> {
+    async fn is_paused(&self) -> bool {
+        self.rate_limited_until.is_some_and(|until| Instant::now() < until)
+            || cache::has(SPOTIFY_RATE_LIMIT_KEY).await.unwrap_or(false)
+    }
+
+    /// Count one request against today's budget, or say that none is left.
+    async fn spend_budget(&mut self) -> bool {
+        let today = laravel::now().strftime("%Y-%m-%d").to_string();
+        if self.budget_spent_on.as_deref() == Some(today.as_str()) {
+            return false;
+        }
+
+        let key = format!("{SPOTIFY_DAILY_COUNT_KEY}:{today}");
+        // A cache that cannot count must not stop lookups, so an error spends nothing.
+        let used = cache::increment_or_add(&key, 1, 25.hours()).await.unwrap_or(0);
+        if used > self.config.catalog_daily_limit {
+            tracing::warn!(
+                limit = self.config.catalog_daily_limit,
+                "Spotify catalogue budget for today is spent"
+            );
+            self.budget_spent_on = Some(today);
+            return false;
+        }
+
+        true
+    }
+
+    async fn note<T>(&mut self, result: Result<T, SpotifyError>) -> Result<T, SpotifyError> {
         match &result {
             Err(SpotifyError::Unauthorized) => self.token = None,
-            Err(SpotifyError::RateLimited) => {
-                self.rate_limited_until = Some(Instant::now() + SPOTIFY_RATE_LIMIT_PAUSE);
+            Err(SpotifyError::RateLimited { retry_after }) => {
+                let pause = retry_after
+                    .map_or(SPOTIFY_DEFAULT_PAUSE, |wait| wait + SPOTIFY_PAUSE_MARGIN)
+                    .min(SPOTIFY_LONGEST_PAUSE);
+                tracing::warn!(
+                    seconds = pause.as_secs(),
+                    "Spotify rate limit reached; pausing catalogue lookups"
+                );
+
+                self.rate_limited_until = Some(Instant::now() + pause);
+                if let Err(error) = cache::put(SPOTIFY_RATE_LIMIT_KEY, true, pause).await {
+                    tracing::warn!(error = %error, "failed remembering the Spotify rate limit");
+                }
             }
             _ => {}
         }

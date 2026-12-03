@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use laravel::http::client::{self, Backoff, Error as ClientError};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -19,7 +21,10 @@ pub enum SpotifyError {
     #[error("Spotify access token was rejected (401).")]
     Unauthorized,
     #[error("Spotify rate limit reached (429).")]
-    RateLimited,
+    RateLimited {
+        /// How long Spotify said to stay away, from its `Retry-After` header.
+        retry_after: Option<Duration>,
+    },
     #[error("Spotify API returned HTTP {0}.")]
     ApiStatus(u16),
     #[error("Could not reach Spotify API.")]
@@ -357,7 +362,7 @@ fn check_token_status(response: &client::Response) -> Result<(), SpotifyError> {
 
     let status = response.status().as_u16();
     if status == 429 {
-        return Err(SpotifyError::RateLimited);
+        return Err(rate_limited(response));
     }
 
     if status == 400 || status == 401 {
@@ -382,7 +387,7 @@ fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
 
     match response.status().as_u16() {
         401 => Err(SpotifyError::Unauthorized),
-        429 => Err(SpotifyError::RateLimited),
+        429 => Err(rate_limited(response)),
         code => Err(SpotifyError::ApiStatus(code)),
     }
 }
@@ -392,7 +397,7 @@ fn classify_client_error(error: ClientError) -> SpotifyError {
         ClientError::Connection(_) => SpotifyError::Network,
         ClientError::Status(response) => match response.status().as_u16() {
             401 => SpotifyError::Unauthorized,
-            429 => SpotifyError::RateLimited,
+            429 => rate_limited(&response),
             code => SpotifyError::ApiStatus(code),
         },
         ClientError::Decode(_) | ClientError::Invalid(_) => SpotifyError::Decode,
@@ -400,10 +405,20 @@ fn classify_client_error(error: ClientError) -> SpotifyError {
     }
 }
 
+fn rate_limited(response: &client::Response) -> SpotifyError {
+    SpotifyError::RateLimited {
+        retry_after: response
+            .header("retry-after")
+            .and_then(|seconds| seconds.trim().parse().ok())
+            .map(Duration::from_secs),
+    }
+}
+
+// A 429 is not transient: Spotify's lockouts last hours, and every retry counts against the app.
 fn is_transient(error: &ClientError) -> bool {
     match error {
         ClientError::Connection(_) => true,
-        ClientError::Status(response) => matches!(response.status().as_u16(), 429 | 500..),
+        ClientError::Status(response) => matches!(response.status().as_u16(), 500..),
         _ => false,
     }
 }

@@ -164,7 +164,7 @@ pub async fn backfill(
                     outcome.missing += 1;
                     Lookup::Missing
                 }
-                Err(LookupError::Spotify(SpotifyError::RateLimited)) => {
+                Err(LookupError::Spotify(SpotifyError::RateLimited { .. })) => {
                     outcome.skipped += 1;
                     Lookup::Skipped
                 }

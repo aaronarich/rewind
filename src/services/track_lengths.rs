@@ -57,7 +57,7 @@ impl TrackLengthFinder {
         if lengths.durations_ms.len() < tracks.len() {
             match self.search_spotify(artist, release).await {
                 Ok(album) => lengths.add("spotify", tracks, &album),
-                Err(LookupError::Spotify(SpotifyError::RateLimited)) => lengths.spotify_skipped = true,
+                Err(LookupError::Spotify(SpotifyError::RateLimited { .. })) => lengths.spotify_skipped = true,
                 Err(error) => return Err(error),
             }
         }

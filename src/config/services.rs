@@ -14,6 +14,9 @@ pub struct Spotify {
     pub client_secret: Option<String>,
     #[env("SPOTIFY_REDIRECT_URI")]
     pub redirect_uri: Option<String>,
+    /// The most catalogue requests (album searches and track lists) the backfills may make in one UTC day.
+    #[env("SPOTIFY_CATALOG_DAILY_LIMIT", default = 600)]
+    pub catalog_daily_limit: i64,
 }
 
 impl Spotify {

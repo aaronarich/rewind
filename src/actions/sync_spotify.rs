@@ -52,7 +52,7 @@ pub async fn poll_spotify_connections(config: &Spotify) -> laravel::Result<()> {
         let user_id = connection.user_id;
         match run_poll(&mut connection, config).await {
             Ok(()) => {}
-            Err(SyncFailure::Spotify(SpotifyError::RateLimited)) => {
+            Err(SyncFailure::Spotify(SpotifyError::RateLimited { .. })) => {
                 tracing::warn!(user_id, "Spotify rate limit reached; pausing playback polling");
                 cache::put(RATE_LIMIT_KEY, true, RATE_LIMIT_PAUSE_SECS.seconds()).await?;
 
