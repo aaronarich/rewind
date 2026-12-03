@@ -4,7 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::{cache, db, storage};
 
-use crate::config::services::CoverArt;
+use crate::config::services::{CoverArt, Spotify};
 use crate::models::{Artwork, Listen};
 use crate::services::cover_art::{CoverArtFinder, CoverImage};
 
@@ -58,6 +58,7 @@ struct PendingRelease {
 /// Returns `None` without doing anything when another backfill is already running.
 pub async fn backfill(
     config: &CoverArt,
+    spotify: &Spotify,
     options: BackfillOptions,
     mut on_lookup: impl FnMut(&Release, &Lookup, &BackfillOutcome),
 ) -> laravel::Result<Option<BackfillOutcome>> {
@@ -67,7 +68,7 @@ pub async fn backfill(
     lock.get(async || {
         let mut outcome = BackfillOutcome::default();
         let lookups = link_cached_artwork(options, &mut outcome).await?;
-        let mut finder = CoverArtFinder::new(config);
+        let mut finder = CoverArtFinder::new(config, spotify);
         let mut consecutive_failures = 0;
 
         for pending in lookups {

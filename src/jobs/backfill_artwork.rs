@@ -1,7 +1,7 @@
 use laravel::queue::{Queueable, job};
 
 use crate::actions::artwork::{BackfillOptions, backfill};
-use crate::config::services::CoverArt;
+use crate::config::services::{CoverArt, Spotify};
 
 // Keeps a nightly run to a few minutes so it never holds up the queue's other jobs for long...
 const NIGHTLY_LOOKUP_LIMIT: usize = 200;
@@ -13,12 +13,13 @@ pub struct BackfillArtwork;
 impl BackfillArtwork {
     pub async fn handle(self) -> laravel::Result<()> {
         let config = laravel::config().section::<CoverArt>().clone();
+        let spotify = laravel::config().section::<Spotify>().clone();
         let options = BackfillOptions {
             limit: Some(NIGHTLY_LOOKUP_LIMIT),
             retry_missing: false,
         };
 
-        let Some(outcome) = backfill(&config, options, |_, _, _| {}).await? else {
+        let Some(outcome) = backfill(&config, &spotify, options, |_, _, _| {}).await? else {
             return Ok(());
         };
 

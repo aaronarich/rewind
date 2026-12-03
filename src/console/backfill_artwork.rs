@@ -2,7 +2,7 @@ use laravel::config::Section;
 use laravel::console::{Console, command};
 
 use crate::actions::artwork::{BackfillOptions, BackfillOutcome, Lookup, backfill};
-use crate::config::services::CoverArt;
+use crate::config::services::{CoverArt, Spotify};
 
 const SUMMARY_EVERY: usize = 100;
 
@@ -16,11 +16,12 @@ pub async fn backfill_artwork(
     #[arg(long)]
     retry_missing: bool,
     cover_art: Section<CoverArt>,
+    spotify: Section<Spotify>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let options = BackfillOptions { limit, retry_missing };
 
-    let outcome = backfill(&cover_art, options, |release, lookup, outcome| {
+    let outcome = backfill(&cover_art, &spotify, options, |release, lookup, outcome| {
         let done = outcome.found + outcome.missing + outcome.failed;
         let result = match lookup {
             Lookup::Found { source } => format!("found on {source}"),

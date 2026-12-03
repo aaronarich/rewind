@@ -5,7 +5,8 @@ use laravel::prelude::*;
 use laravel::task;
 use serde::Deserialize;
 
-use crate::config::services::CoverArt;
+use crate::config::services::{CoverArt, Spotify};
+use crate::services::spotify::{self, SpotifyAlbum, SpotifyError};
 
 const MUSICBRAINZ_SEARCH_URL: &str = "https://musicbrainz.org/ws/2/release-group";
 const COVER_ART_ARCHIVE_URL: &str = "https://coverartarchive.org/release-group/{mbid}/front-500";
@@ -13,6 +14,7 @@ const ITUNES_SEARCH_URL: &str = "https://itunes.apple.com/search";
 // MusicBrainz allows one request per second and iTunes roughly twenty per minute...
 const MUSICBRAINZ_INTERVAL: Duration = Duration::from_millis(1_100);
 const ITUNES_INTERVAL: Duration = Duration::from_millis(3_100);
+const SPOTIFY_INTERVAL: Duration = Duration::from_millis(1_000);
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 // MusicBrainz sheds load with 503s that often outlast a couple of quick retries...
 const SEARCH_ATTEMPTS: u32 = 5;
@@ -24,32 +26,51 @@ pub struct CoverImage {
     pub bytes: Vec<u8>,
 }
 
+/// A lookup that couldn't get an answer, so the release should be tried again on a later run.
+#[derive(Debug, thiserror::Error)]
+pub enum LookupError {
+    #[error(transparent)]
+    Http(#[from] Error),
+    #[error("Spotify: {0}")]
+    Spotify(#[from] SpotifyError),
+}
+
 pub struct CoverArtFinder {
     user_agent: String,
     musicbrainz: Throttle,
     itunes: Throttle,
+    spotify: Option<SpotifyCatalog>,
 }
 
 impl CoverArtFinder {
-    pub fn new(config: &CoverArt) -> Self {
+    pub fn new(config: &CoverArt, spotify: &Spotify) -> Self {
         let interval = |polite: Duration| if config.throttle { polite } else { Duration::ZERO };
 
         Self {
             user_agent: config.user_agent(),
             musicbrainz: Throttle::every(interval(MUSICBRAINZ_INTERVAL)),
             itunes: Throttle::every(interval(ITUNES_INTERVAL)),
+            spotify: spotify.is_configured().then(|| SpotifyCatalog {
+                config: spotify.clone(),
+                token: None,
+                throttle: Throttle::every(interval(SPOTIFY_INTERVAL)),
+            }),
         }
     }
 
-    /// Find a release's front cover, trying the Cover Art Archive before iTunes.
+    /// Find a release's front cover from the Cover Art Archive, then iTunes, then Spotify when it's configured.
     ///
     /// `Ok(None)` means every source answered and none had the release; an error means the answer is still unknown.
-    pub async fn find(&mut self, artist: &str, release: &str) -> Result<Option<CoverImage>, Error> {
+    pub async fn find(&mut self, artist: &str, release: &str) -> Result<Option<CoverImage>, LookupError> {
         if let Some(image) = self.search_cover_art_archive(artist, release).await? {
             return Ok(Some(image));
         }
 
-        self.search_itunes(artist, release).await
+        if let Some(image) = self.search_itunes(artist, release).await? {
+            return Ok(Some(image));
+        }
+
+        self.search_spotify(artist, release).await
     }
 
     async fn search_cover_art_archive(&mut self, artist: &str, release: &str) -> Result<Option<CoverImage>, Error> {
@@ -102,6 +123,24 @@ impl CoverArtFinder {
             .await
     }
 
+    async fn search_spotify(&mut self, artist: &str, release: &str) -> Result<Option<CoverImage>, LookupError> {
+        let Some(catalog) = self.spotify.as_mut() else {
+            return Ok(None);
+        };
+
+        let albums = catalog
+            .search(&format!("{artist} {}", without_qualifiers(release)))
+            .await?;
+        let image_url = closest_match(&albums, artist, release)
+            .and_then(|album| album.images.first())
+            .map(|image| image.url.clone());
+        let Some(image_url) = image_url else {
+            return Ok(None);
+        };
+
+        Ok(self.download("spotify", &image_url).await?)
+    }
+
     async fn download(&self, source: &'static str, url: &str) -> Result<Option<CoverImage>, Error> {
         let request = client::get(url)
             .header("user-agent", &self.user_agent)
@@ -124,6 +163,41 @@ impl CoverArtFinder {
             extension,
             bytes: bytes.to_vec(),
         }))
+    }
+}
+
+struct SpotifyCatalog {
+    config: Spotify,
+    token: Option<(String, Instant)>,
+    throttle: Throttle,
+}
+
+impl SpotifyCatalog {
+    async fn search(&mut self, query: &str) -> Result<Vec<SpotifyAlbum>, SpotifyError> {
+        self.throttle.wait().await;
+        let token = self.token().await?;
+
+        let result = spotify::search_albums(&token, query).await;
+        if matches!(result, Err(SpotifyError::Unauthorized)) {
+            self.token = None;
+        }
+
+        result
+    }
+
+    async fn token(&mut self) -> Result<String, SpotifyError> {
+        if let Some((token, renew_at)) = &self.token
+            && Instant::now() < *renew_at
+        {
+            return Ok(token.clone());
+        }
+
+        let response = spotify::client_credentials_token(&self.config).await?;
+        // Renew a minute early so a token never lapses between being handed out and being used...
+        let lifetime = Duration::from_secs(response.expires_in.max(0) as u64).saturating_sub(Duration::from_secs(60));
+        self.token = Some((response.access_token.clone(), Instant::now() + lifetime));
+
+        Ok(response.access_token)
     }
 }
 
@@ -212,6 +286,16 @@ impl Candidate for ReleaseGroup {
 
     fn title(&self) -> &str {
         &self.title
+    }
+}
+
+impl Candidate for SpotifyAlbum {
+    fn artists(&self) -> Vec<String> {
+        self.artists.iter().map(|artist| artist.name.clone()).collect()
+    }
+
+    fn title(&self) -> &str {
+        &self.name
     }
 }
 

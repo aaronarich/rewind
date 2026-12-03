@@ -389,3 +389,90 @@ async fn backfill_does_nothing_while_another_backfill_is_running(app: Applicatio
 
     Ok(())
 }
+
+fn app_with_spotify() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("SPOTIFY_CLIENT_ID", "test-client-id"),
+            ("SPOTIFY_CLIENT_SECRET", "test-client-secret"),
+        ])
+        .create()
+}
+
+fn spotify_albums(albums: &[(&str, &str, &str)]) -> serde_json::Value {
+    let items: Vec<_> = albums
+        .iter()
+        .map(|(artist, name, image_url)| {
+            json!({
+                "name": name,
+                "artists": [{ "name": artist }],
+                "images": [
+                    { "url": image_url, "width": 640, "height": 640 },
+                    { "url": "https://i.scdn.co/image/small", "width": 64, "height": 64 },
+                ],
+            })
+        })
+        .collect();
+
+    json!({ "albums": { "items": items } })
+}
+
+#[laravel::test(app = app_with_spotify)]
+async fn backfill_falls_back_to_spotify_when_configured_and_reuses_one_app_token(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    listen(&user, "Hovvdy", Some("Billboard"), "Petal").await?;
+    listen(&user, "Hovvdy", Some("Taster"), "Problem").await?;
+
+    let http = client::fake()
+        .with("musicbrainz.org/*", release_groups(&[]))
+        .with("itunes.apple.com/*", itunes_albums(&[]))
+        .with(
+            "accounts.spotify.com/api/token",
+            json!({ "access_token": "app-token", "token_type": "Bearer", "expires_in": 3600 }),
+        )
+        .with(
+            "api.spotify.com/v1/search*Billboard*",
+            spotify_albums(&[
+                ("Hovvdy Tribute", "Billboard", "https://i.scdn.co/image/tribute"),
+                ("Hovvdy", "Billboard", "https://i.scdn.co/image/billboard"),
+            ]),
+        )
+        .with(
+            "api.spotify.com/v1/search*Taster*",
+            spotify_albums(&[("Hovvdy", "Taster", "https://i.scdn.co/image/taster")]),
+        )
+        .with("i.scdn.co/image/billboard", client::response().body(JPEG))
+        .with("i.scdn.co/image/taster", client::response().body(PNG))
+        .prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    disk.assert_contents(&artwork_path("Hovvdy", "Billboard", "jpg"), JPEG)
+        .await;
+    disk.assert_contents(&artwork_path("Hovvdy", "Taster", "png"), PNG)
+        .await;
+
+    let sources: Vec<Option<String>> = Artwork::query().get().await?.into_iter().map(|a| a.source).collect();
+    assert_eq!(sources, vec![Some("spotify".to_owned()), Some("spotify".to_owned())]);
+    assert!(artwork_urls(&user).await?.iter().all(|(_, url)| url.is_some()));
+
+    let token_requests: Vec<_> = http
+        .recorded()
+        .into_iter()
+        .filter(|(request, _)| request.url().contains("accounts.spotify.com"))
+        .collect();
+    assert_eq!(token_requests.len(), 1, "the app token should be reused across lookups");
+    assert_eq!(token_requests[0].0.data()["grant_type"], "client_credentials");
+
+    http.assert_sent(|request| {
+        request.url().contains("api.spotify.com/v1/search")
+            && request.url().contains("type=album")
+            && request.has_header("authorization", "Bearer app-token")
+    });
+
+    Ok(())
+}

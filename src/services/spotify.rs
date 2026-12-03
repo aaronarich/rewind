@@ -1,4 +1,5 @@
-use laravel::http::client::{self, Error as ClientError};
+use laravel::http::client::{self, Backoff, Error as ClientError};
+use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -37,6 +38,17 @@ pub struct TokenResponse {
     pub access_token: String,
     pub expires_in: i64,
     pub refresh_token: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AlbumSearchResponse {
+    albums: AlbumPage,
+}
+
+#[derive(Debug, Deserialize)]
+struct AlbumPage {
+    #[serde(default)]
+    items: Vec<SpotifyAlbum>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -89,6 +101,8 @@ pub struct SpotifyArtist {
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct SpotifyAlbum {
     pub name: String,
+    #[serde(default)]
+    pub artists: Vec<SpotifyArtist>,
     #[serde(default)]
     pub images: Vec<SpotifyImage>,
 }
@@ -177,6 +191,36 @@ pub async fn refresh_access_token(config: &Spotify, refresh_token: &str) -> Resu
     check_token_status(&response)?;
 
     response.json().map_err(|_| SpotifyError::Decode)
+}
+
+/// An app-only token for catalog endpoints, such as search, that don't act on behalf of a user.
+pub async fn client_credentials_token(config: &Spotify) -> Result<TokenResponse, SpotifyError> {
+    let (client_id, client_secret) = credentials(config)?;
+
+    let response = client::post(SPOTIFY_TOKEN_URL)
+        .basic_auth(client_id, client_secret)
+        .form([("grant_type", "client_credentials")])
+        .await
+        .map_err(classify_client_error)?;
+
+    check_token_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
+}
+
+pub async fn search_albums(access_token: &str, query: &str) -> Result<Vec<SpotifyAlbum>, SpotifyError> {
+    let response = client::get(format!("{SPOTIFY_API_BASE}/search"))
+        .token(access_token)
+        .accept_json()
+        .query([("q", query), ("type", "album"), ("limit", "10")])
+        .retry(3, Backoff::exponential(2.seconds()))
+        .retry_when(|error, _attempt| is_transient(error))
+        .await
+        .map_err(classify_client_error)?;
+
+    let search: AlbumSearchResponse = response.json().map_err(|_| SpotifyError::Decode)?;
+
+    Ok(search.albums.items)
 }
 
 pub async fn current_user_profile(access_token: &str) -> Result<SpotifyProfile, SpotifyError> {
@@ -284,6 +328,14 @@ fn classify_client_error(error: ClientError) -> SpotifyError {
         },
         ClientError::Decode(_) | ClientError::Invalid(_) => SpotifyError::Decode,
         _ => SpotifyError::Network,
+    }
+}
+
+fn is_transient(error: &ClientError) -> bool {
+    match error {
+        ClientError::Connection(_) => true,
+        ClientError::Status(response) => matches!(response.status().as_u16(), 429 | 500..),
+        _ => false,
     }
 }
 

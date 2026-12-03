@@ -24,6 +24,9 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            // Keeps real credentials from a developer's .env out of tests; Spotify tests set their own...
+            ("SPOTIFY_CLIENT_ID", ""),
+            ("SPOTIFY_CLIENT_SECRET", ""),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
