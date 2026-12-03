@@ -68,6 +68,7 @@ cargo run -- rewind:sync-spotify                   # Trigger Spotify sync from C
 cargo run -- rewind:import-lastfm <user> <file>    # Bulk-import Last.fm CSV/JSON archive
 cargo run -- rewind:import-spotify <user> <file>   # Import Spotify Extended History JSON
 cargo run -- rewind:backfill-artwork               # Find & cache album artwork (--limit N, --retry-missing)
+cargo run -- rewind:backfill-track-lengths         # Look up track lengths so listening time counts imports
 npm run types:check                                # TypeScript typecheck
 npm run check                                      # Frontend lint & format check
 npm run build                                      # Build production frontend assets
