@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import SectionBand from '../components/SectionBand';
 import TrackArtwork from '../components/TrackArtwork';
 import AppLayout from '../layouts/AppLayout';
-import type { ListenItem, ListeningStats, NowPlayingItem } from '../types/rewind';
+import type { ListenItem, ListeningStats, NowPlayingItem, RankedAlbum } from '../types/rewind';
 import { formatDurationMs, formatHours, formatRelativeTime } from '../types/rewind';
 
 interface Props {
@@ -223,7 +223,30 @@ export default function Dashboard({
                 </div>
             </SectionBand>
 
-            {/* Band 3: Recent Scrobbles */}
+            {/* Band 3: Top Albums */}
+            <SectionBand label="Top albums">
+                <div className="border-b border-black px-5 py-3 sm:px-6">
+                    <h2 className="text-base font-medium text-black">Top albums</h2>
+                </div>
+                {stats.top_albums.length === 0 ? (
+                    <p className="px-5 py-5 text-sm text-ink-muted sm:px-6">No albums recorded for this range yet.</p>
+                ) : (
+                    <ul className="grid grid-cols-2 gap-px bg-black sm:grid-cols-4">
+                        {stats.top_albums.map((album, index) => (
+                            <AlbumTile
+                                key={`${album.artist_name}-${album.release_name}`}
+                                album={album}
+                                rank={index + 1}
+                            />
+                        ))}
+                        {Array.from({ length: (4 - (stats.top_albums.length % 4)) % 4 }, (_, index) => (
+                            <li key={`filler-${index}`} aria-hidden="true" className="aspect-square bg-white" />
+                        ))}
+                    </ul>
+                )}
+            </SectionBand>
+
+            {/* Band 4: Recent Scrobbles */}
             <SectionBand label="Recent" last>
                 <div className="flex items-center justify-between border-b border-black px-5 py-3 sm:px-6">
                     <h2 className="text-base font-medium text-black">Recent scrobbles</h2>
@@ -286,5 +309,41 @@ export default function Dashboard({
                 )}
             </SectionBand>
         </AppLayout>
+    );
+}
+
+function AlbumTile({ album, rank }: { album: RankedAlbum; rank: number }) {
+    return (
+        <li className="group relative aspect-square overflow-hidden bg-brand">
+            {album.artwork_url ? (
+                <img
+                    src={album.artwork_url}
+                    alt=""
+                    loading="lazy"
+                    className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+            ) : (
+                <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    className="absolute top-1/2 left-1/2 size-1/3 -translate-x-1/2 -translate-y-[60%] text-white/70"
+                >
+                    <rect x="4" y="4" width="16" height="16" />
+                    <circle cx="12" cy="12" r="4.5" />
+                    <circle cx="12" cy="12" r="1" fill="currentColor" />
+                </svg>
+            )}
+            <div className="absolute inset-0 flex flex-col justify-end bg-linear-to-t from-black/85 via-black/25 via-55% to-transparent p-3 text-white sm:p-4">
+                <span className="font-mono text-xs text-white/70">{String(rank).padStart(2, '0')}</span>
+                <p className="mt-1 line-clamp-2 text-sm leading-snug font-medium sm:text-base">{album.release_name}</p>
+                <p className="mt-0.5 truncate text-xs text-white/85 sm:text-sm">{album.artist_name}</p>
+                <p className="mt-1 font-mono text-xs text-white/85 tabular-nums">
+                    {album.plays.toLocaleString()} {album.plays === 1 ? 'play' : 'plays'}
+                </p>
+            </div>
+        </li>
     );
 }
