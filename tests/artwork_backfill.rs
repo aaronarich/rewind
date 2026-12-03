@@ -82,7 +82,7 @@ async fn backfill_caches_cover_art_archive_artwork_and_links_every_matching_list
         artist_name: "Radiohead",
         track_name: "5 Already Has Art",
         release_name: Some("Kid A"),
-        artwork_url: Some("https://i.scdn.co/image/kid-a"),
+        artwork_url: Some("https://custom.example/kid-a.jpg"),
     })
     .await?;
 
@@ -122,7 +122,7 @@ async fn backfill_caches_cover_art_archive_artwork_and_links_every_matching_list
             ("4 No Release".to_owned(), None),
             (
                 "5 Already Has Art".to_owned(),
-                Some("https://i.scdn.co/image/kid-a".to_owned())
+                Some("https://custom.example/kid-a.jpg".to_owned())
             ),
         ]
     );
@@ -473,6 +473,93 @@ async fn backfill_falls_back_to_spotify_when_configured_and_reuses_one_app_token
             && request.url().contains("type=album")
             && request.has_header("authorization", "Bearer app-token")
     });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_mirrors_existing_spotify_cdn_listens_and_prefers_300px_variant(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    // Release 1: has a 640px Spotify CDN URL and a second listen with no artwork.
+    create!(Listen::factory() {
+        user: &user,
+        artist_name: "Radiohead",
+        track_name: "1 Reckoner",
+        release_name: Some("In Rainbows"),
+        source: "spotify",
+        artwork_url: Some("https://i.scdn.co/image/ab67616d0000b273aaaaaaaa"),
+    })
+    .await?;
+    listen(&user, "Radiohead", Some("In Rainbows"), "2 Nude").await?;
+
+    // Release 2: 300px variant returns 404, so it falls back to the stored 640px URL.
+    create!(Listen::factory() {
+        user: &user,
+        artist_name: "Burial",
+        track_name: "3 Archangel",
+        release_name: Some("Untrue"),
+        source: "spotify",
+        artwork_url: Some("https://i.scdn.co/image/ab67616d0000b273bbbbbbbb"),
+    })
+    .await?;
+
+    // Release 3: already cached locally in artworks, so the Spotify CDN listen links without HTTP.
+    let cached_path = artwork_path("Boards of Canada", "Geogaddi", "jpg");
+    create!(Artwork {
+        release_key: Artwork::key_for("Boards of Canada", "Geogaddi"),
+        artist_name: "Boards of Canada",
+        release_name: "Geogaddi",
+        path: Some(cached_path.as_str()),
+        source: Some("coverartarchive"),
+        checked_at: laravel::now(),
+    })
+    .await?;
+    create!(Listen::factory() {
+        user: &user,
+        artist_name: "Boards of Canada",
+        track_name: "4 Music Is Math",
+        release_name: Some("Geogaddi"),
+        source: "spotify",
+        artwork_url: Some("https://i.scdn.co/image/ab67616d0000b273cccccccc"),
+    })
+    .await?;
+
+    let http = client::fake()
+        .with(
+            "i.scdn.co/image/ab67616d00001e02aaaaaaaa",
+            client::response().body(JPEG),
+        )
+        .with("i.scdn.co/image/ab67616d00001e02bbbbbbbb", 404)
+        .with("i.scdn.co/image/ab67616d0000b273bbbbbbbb", client::response().body(PNG))
+        .prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    let in_rainbows_path = artwork_path("Radiohead", "In Rainbows", "jpg");
+    let untrue_path = artwork_path("Burial", "Untrue", "png");
+    disk.assert_contents(&in_rainbows_path, JPEG).await;
+    disk.assert_contents(&untrue_path, PNG).await;
+
+    let in_rainbows_url = storage::disk("public")?.url(&in_rainbows_path).await?;
+    let untrue_url = storage::disk("public")?.url(&untrue_path).await?;
+    let geogaddi_url = storage::disk("public")?.url(&cached_path).await?;
+
+    assert_eq!(
+        artwork_urls(&user).await?,
+        vec![
+            ("1 Reckoner".to_owned(), Some(in_rainbows_url.clone())),
+            ("2 Nude".to_owned(), Some(in_rainbows_url)),
+            ("3 Archangel".to_owned(), Some(untrue_url)),
+            ("4 Music Is Math".to_owned(), Some(geogaddi_url)),
+        ]
+    );
+
+    // No MusicBrainz or iTunes lookups needed; only the 3 Spotify CDN requests ran.
+    http.assert_sent_count(3);
 
     Ok(())
 }

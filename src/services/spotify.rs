@@ -121,14 +121,54 @@ pub struct SpotifyAlbum {
     pub images: Vec<SpotifyImage>,
 }
 
+pub const SPOTIFY_CDN_HOST: &str = "https://i.scdn.co/";
+const SPOTIFY_IMAGE_640: &str = "/image/ab67616d0000b273";
+const SPOTIFY_IMAGE_300: &str = "/image/ab67616d00001e02";
+const TARGET_ARTWORK_WIDTH: u32 = 300;
+
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct SpotifyImage {
     pub url: String,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct SpotifyExternalIds {
     pub isrc: Option<String>,
+}
+
+impl SpotifyAlbum {
+    /// Prefer Spotify's ~300px cover (smallest image at least 300px wide), falling back to the largest available.
+    pub fn preferred_image_url(&self) -> Option<&str> {
+        let sized: Vec<(&SpotifyImage, u32)> = self
+            .images
+            .iter()
+            .filter_map(|image| image.width.or(image.height).map(|size| (image, size)))
+            .collect();
+
+        if sized.is_empty() {
+            return self.images.first().map(|image| image.url.as_str());
+        }
+
+        sized
+            .iter()
+            .filter(|(_, size)| *size >= TARGET_ARTWORK_WIDTH)
+            .min_by_key(|(_, size)| *size)
+            .or_else(|| sized.iter().max_by_key(|(_, size)| *size))
+            .map(|(image, _)| image.url.as_str())
+    }
+}
+
+/// Spotify's CDN serves a 300px cover alongside its 640px one under a different image size prefix.
+pub fn spotify_300px_url(url: &str) -> Option<String> {
+    if url.starts_with(SPOTIFY_CDN_HOST) && url.contains(SPOTIFY_IMAGE_640) {
+        Some(url.replacen(SPOTIFY_IMAGE_640, SPOTIFY_IMAGE_300, 1))
+    } else {
+        None
+    }
 }
 
 impl SpotifyTrack {
@@ -144,8 +184,8 @@ impl SpotifyTrack {
     pub fn artwork_url(&self) -> Option<String> {
         self.album
             .as_ref()
-            .and_then(|album| album.images.first())
-            .map(|image| image.url.clone())
+            .and_then(SpotifyAlbum::preferred_image_url)
+            .map(ToOwned::to_owned)
     }
 
     pub fn release_name(&self) -> Option<String> {

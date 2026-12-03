@@ -1,8 +1,11 @@
 use app::console::poll_spotify;
-use app::models::{Listen, NowPlaying, SpotifyConnection, User};
+use app::models::{Artwork, Listen, NowPlaying, SpotifyConnection, User};
 use laravel::http::client;
 use laravel::model::create;
+use laravel::storage;
 use laravel::testing::prelude::*;
+
+const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F'];
 
 fn app_with_spotify() -> Application {
     app::testing::configure()
@@ -176,6 +179,104 @@ async fn polling_pauses_after_a_rate_limit_and_skips_connections_that_need_reaut
     app.travel(3.minutes());
     poll_spotify().await?;
     http.assert_sent_count(2);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_spotify)]
+async fn polling_mirrors_now_playing_artwork_once_and_reuses_it_for_recorded_listens(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+    connect(&user).await?;
+
+    let album = json!({
+        "name": "Cranberry",
+        "images": [
+            { "url": "https://i.scdn.co/image/ab67616d0000b27399999999", "width": 640, "height": 640 },
+            { "url": "https://i.scdn.co/image/ab67616d00001e0299999999", "width": 300, "height": 300 }
+        ]
+    });
+
+    let http = client::fake()
+        .with(
+            "api.spotify.com/v1/me/player/currently-playing",
+            client::sequence()
+                .push(json!({
+                    "is_playing": true,
+                    "progress_ms": 15_000,
+                    "currently_playing_type": "track",
+                    "item": {
+                        "id": "petal",
+                        "name": "Petal",
+                        "duration_ms": 200_000,
+                        "artists": [{ "name": "Hovvdy" }],
+                        "album": album
+                    }
+                }))
+                .push(json!({
+                    "is_playing": true,
+                    "progress_ms": 25_000,
+                    "currently_playing_type": "track",
+                    "item": {
+                        "id": "petal",
+                        "name": "Petal",
+                        "duration_ms": 200_000,
+                        "artists": [{ "name": "Hovvdy" }],
+                        "album": album
+                    }
+                }))
+                .push(client::response().status(204).body("")),
+        )
+        .with(
+            "api.spotify.com/v1/me/player/recently-played*",
+            client::sequence().push(json!({ "items": [] })).push(json!({
+                "items": [{
+                    "played_at": "2026-12-03T10:00:00Z",
+                    "track": {
+                        "id": "petal",
+                        "name": "Petal",
+                        "duration_ms": 200_000,
+                        "artists": [{ "name": "Hovvdy" }],
+                        "album": album
+                    }
+                }]
+            })),
+        )
+        .with(
+            "i.scdn.co/image/ab67616d00001e0299999999",
+            client::response().body(JPEG),
+        )
+        .prevent_stray_requests();
+
+    // First poll mirrors the 300px cover and stores its local URL on now_playing.
+    poll_spotify().await?;
+    let key = Artwork::key_for("Hovvdy", "Cranberry");
+    let path = format!("artwork/{}/{key}.jpg", &key[..2]);
+    disk.assert_contents(&path, JPEG).await;
+    let local_url = storage::disk("public")?.url(&path).await?;
+    assert_eq!(
+        NowPlaying::active_for(user.id).await?.unwrap().artwork_url.as_deref(),
+        Some(local_url.as_str())
+    );
+
+    // Same track on next tick: no extra download.
+    app.travel(10.seconds());
+    poll_spotify().await?;
+
+    // Playback stops and the finished listen is recorded using the already-cached local URL.
+    app.travel(10.seconds());
+    poll_spotify().await?;
+    let listen = Listen::query().sole().await?;
+    assert_eq!(listen.artwork_url.as_deref(), Some(local_url.as_str()));
+
+    let image_requests = http
+        .recorded()
+        .into_iter()
+        .filter(|(request, _)| request.url().contains("i.scdn.co"))
+        .count();
+    assert_eq!(image_requests, 1);
 
     Ok(())
 }

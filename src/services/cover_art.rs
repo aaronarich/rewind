@@ -128,8 +128,8 @@ impl CoverArtFinder {
             .search(&format!("{artist} {}", without_qualifiers(release)))
             .await?;
         let image_url = closest_match(&albums, artist, release)
-            .and_then(|album| album.images.first())
-            .map(|image| image.url.clone());
+            .and_then(SpotifyAlbum::preferred_image_url)
+            .map(ToOwned::to_owned);
         let Some(image_url) = image_url else {
             return Ok(None);
         };
@@ -138,28 +138,61 @@ impl CoverArtFinder {
     }
 
     async fn download(&self, source: &'static str, url: &str) -> Result<Option<CoverImage>, Error> {
-        let request = client::get(url)
-            .header("user-agent", &self.user_agent)
-            .retry(3, Backoff::exponential(1.seconds()))
-            .retry_when(|error, _attempt| !is_not_found(error));
-
-        let response = match request.await {
-            Ok(response) => response,
-            Err(error) if is_not_found(&error) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-
-        let bytes = response.bytes();
-        if bytes.len() > MAX_IMAGE_BYTES {
-            return Ok(None);
-        }
-
-        Ok(image_extension(bytes).map(|extension| CoverImage {
-            source,
-            extension,
-            bytes: bytes.to_vec(),
-        }))
+        download_image(source, url, &self.user_agent, 3, None).await
     }
+}
+
+/// Download a Spotify CDN cover, preferring its 300px variant when given a 640px URL.
+pub(crate) async fn download_spotify_image(
+    url: &str,
+    user_agent: &str,
+    attempts: u32,
+    timeout: Option<Duration>,
+) -> Result<Option<CoverImage>, Error> {
+    if let Some(smaller) = spotify::spotify_300px_url(url)
+        && let Ok(Some(image)) = download_image("spotify", &smaller, user_agent, 1, timeout).await
+    {
+        return Ok(Some(image));
+    }
+
+    download_image("spotify", url, user_agent, attempts, timeout).await
+}
+
+async fn download_image(
+    source: &'static str,
+    url: &str,
+    user_agent: &str,
+    attempts: u32,
+    timeout: Option<Duration>,
+) -> Result<Option<CoverImage>, Error> {
+    let mut request = client::get(url).header("user-agent", user_agent).ensure_successful();
+
+    if let Some(timeout) = timeout {
+        request = request.timeout(timeout);
+    }
+
+    if attempts > 1 {
+        request = request
+            .retry(attempts, Backoff::exponential(1.seconds()))
+            .retry_when(|error, _attempt| !is_not_found(error));
+    }
+
+    let response = match request.await {
+        Ok(response) => response,
+        Err(error) if is_not_found(&error) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+
+    let bytes = response.bytes();
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Ok(None);
+    }
+
+    Ok(image_extension(bytes).map(|extension| CoverImage {
+        source,
+        extension,
+        bytes: bytes.to_vec(),
+    }))
 }
 
 /// Spotify's public catalogue, read with an app-only token that is fetched once and reused until it expires.

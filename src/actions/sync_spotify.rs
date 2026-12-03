@@ -1,9 +1,13 @@
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use laravel::model::{FoundOrCreated, update};
 use laravel::time::{Dates, Timestamp, ToSpan};
 use laravel::{cache, db};
 
+use crate::actions::artwork::mirror_spotify_artwork;
 use crate::config::services::Spotify;
-use crate::models::{Listen, NewListen, NowPlaying, NowPlayingTrack, SpotifyConnection};
+use crate::models::{Artwork, Listen, NewListen, NowPlaying, NowPlayingTrack, SpotifyConnection};
 use crate::services::spotify::{self, CurrentlyPlayingResponse, SpotifyError};
 
 /// How long recent plays may go unfetched while nothing changes, as a net under the track-change trigger.
@@ -187,6 +191,20 @@ async fn record_recent_plays(connection: &mut SpotifyConnection, config: &Spotif
     let initial_cursor_ms = connection.last_cursor_ms;
     let items = recent.items;
 
+    let mut mirrored_artwork: HashMap<String, Option<String>> = HashMap::new();
+    for item in &items {
+        let artist_name = item.track.primary_artist();
+        let release_name = item.track.release_name();
+        if let Some(release) = release_name.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+            let key = Artwork::key_for(&artist_name, release);
+            if let Entry::Vacant(entry) = mirrored_artwork.entry(key) {
+                let external_url = item.track.artwork_url();
+                let url = mirror_spotify_artwork(&artist_name, Some(release), external_url.as_deref()).await;
+                entry.insert(url);
+            }
+        }
+    }
+
     let (outcome, mut newest_cursor_ms) = db::transaction_with_attempts(3, async |_tx| {
         let mut outcome = SyncOutcome::default();
         let mut newest_cursor_ms = initial_cursor_ms;
@@ -206,18 +224,32 @@ async fn record_recent_plays(connection: &mut SpotifyConnection, config: &Spotif
             let played_ms = played_at.as_millisecond();
             newest_cursor_ms = Some(newest_cursor_ms.map_or(played_ms, |prev| prev.max(played_ms)));
 
+            let artist_name = item.track.primary_artist();
+            let release_name = item.track.release_name();
+            let artwork_url = release_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .and_then(|release| {
+                    mirrored_artwork
+                        .get(&Artwork::key_for(&artist_name, release))
+                        .cloned()
+                        .flatten()
+                })
+                .or_else(|| item.track.artwork_url());
+
             let raw_payload = serde_json::to_value(&item).ok();
             let entry = NewListen {
                 user_id,
-                artist_name: item.track.primary_artist(),
+                artist_name,
                 track_name: item.track.name.clone(),
-                release_name: item.track.release_name(),
+                release_name,
                 duration_ms: item.track.duration_ms,
                 isrc: item.track.isrc(),
                 external_id: item.track.id.clone(),
                 source: "spotify".to_owned(),
                 played_at,
-                artwork_url: item.track.artwork_url(),
+                artwork_url,
                 raw_payload,
             };
 
@@ -278,7 +310,7 @@ async fn apply_playback(user_id: i64, playback: Option<CurrentlyPlayingResponse>
     let started_at = now.minus(progress_ms.unwrap_or(0).max(0).milliseconds());
     let expires_at = now.plus(remaining_secs.seconds());
 
-    let now_playing = NowPlayingTrack {
+    let mut now_playing = NowPlayingTrack {
         artist_name: track.primary_artist(),
         track_name: track.name.clone(),
         release_name: track.release_name(),
@@ -297,6 +329,12 @@ async fn apply_playback(user_id: i64, playback: Option<CurrentlyPlayingResponse>
     });
 
     if !(same_track && on_schedule) {
+        now_playing.artwork_url = mirror_spotify_artwork(
+            &now_playing.artist_name,
+            now_playing.release_name.as_deref(),
+            now_playing.artwork_url.as_deref(),
+        )
+        .await;
         NowPlaying::set_between(user_id, now_playing, started_at, expires_at).await?;
     }
 

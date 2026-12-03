@@ -1,10 +1,12 @@
 use app::console::import_spotify::{SpotifyExtendedEntry, import_spotify_entries};
 use app::jobs::SyncSpotifyConnection;
-use app::models::{Listen, NowPlaying, NowPlayingTrack, SpotifyConnection, User};
+use app::models::{Artwork, Listen, NowPlaying, NowPlayingTrack, SpotifyConnection, User};
 use laravel::http::client;
 use laravel::model::create;
-use laravel::queue;
 use laravel::testing::prelude::*;
+use laravel::{queue, storage};
+
+const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F'];
 
 fn app_with_spotify() -> Application {
     app::testing::configure()
@@ -19,6 +21,7 @@ fn app_with_spotify() -> Application {
 async fn spotify_sync_job_refreshes_expired_token_records_primary_artist_and_uses_progress_ttl(
     app: Application,
 ) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
     let user = User::factory().create().await?;
 
     let connection = create!(SpotifyConnection {
@@ -66,6 +69,7 @@ async fn spotify_sync_job_refreshes_expired_token_records_primary_artist_and_use
                 ]
             }),
         )
+        .with("img.example/kida.jpg", client::response().body(JPEG))
         .with(
             "api.spotify.com/v1/me/player/currently-playing",
             json!({
@@ -88,7 +92,8 @@ async fn spotify_sync_job_refreshes_expired_token_records_primary_artist_and_use
     .await
     .assert_succeeded();
 
-    http.assert_sent_count(3);
+    // Token refresh + recently-played + mirrored cover download + currently-playing = 4 requests.
+    http.assert_sent_count(4);
 
     let updated = SpotifyConnection::find_or_fail(connection.id).await?;
     assert_eq!(updated.access_token.as_str(), "fresh-access-token");
@@ -99,13 +104,19 @@ async fn spotify_sync_job_refreshes_expired_token_records_primary_artist_and_use
     assert!(!updated.needs_reauth);
     assert!(updated.last_error.is_none());
 
+    let key = Artwork::key_for("Radiohead", "Kid A");
+    let expected_path = format!("artwork/{}/{key}.jpg", &key[..2]);
+    disk.assert_contents(&expected_path, JPEG).await;
+    let expected_url = storage::disk("public")?.url(&expected_path).await?;
+
     let listens = Listen::query().filter(Listen::user_id.eq(user.id)).get().await?;
     assert_eq!(listens.len(), 1);
     assert_eq!(listens[0].artist_name, "Radiohead");
     assert_eq!(listens[0].track_name, "Everything In Its Right Place");
     assert_eq!(listens[0].isrc.as_deref(), Some("GBAYE0000602"));
+    assert_eq!(listens[0].artwork_url.as_deref(), Some(expected_url.as_str()));
 
-    // A second sync must pass the saved cursor in the `after` query parameter.
+    // A second sync must pass the saved cursor in the `after` query parameter and reuse the cached cover.
     app.job(SyncSpotifyConnection {
         connection_id: connection.id,
     })
@@ -115,12 +126,19 @@ async fn spotify_sync_job_refreshes_expired_token_records_primary_artist_and_use
     http.assert_sent(|request| {
         request.url().contains("recently-played") && request.url().contains("after=1796148005000")
     });
+    let cover_downloads = http
+        .recorded()
+        .into_iter()
+        .filter(|(request, _)| request.url().contains("img.example/kida.jpg"))
+        .count();
+    assert_eq!(cover_downloads, 1, "cached artwork should not be downloaded twice");
 
     // Remaining track time is 60s (300s - 240s), so it expires after 2 minutes.
     let active = NowPlaying::active_for(user.id)
         .await?
         .expect("currently playing track should be saved");
     assert_eq!(active.track_name, "Idioteque");
+    assert_eq!(active.artwork_url.as_deref(), Some(expected_url.as_str()));
 
     app.travel(2.minutes());
     assert!(NowPlaying::active_for(user.id).await?.is_none());
@@ -557,6 +575,99 @@ async fn spotify_sync_refreshes_and_retries_when_recently_played_returns_401(app
 
     // 401 recently-played + token refresh + retry recently-played + currently-playing = 4 requests.
     http.assert_sent_count(4);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_spotify)]
+async fn spotify_sync_mirrors_300px_artwork_and_falls_back_to_external_url_on_cdn_error(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    let connection = create!(SpotifyConnection {
+        user: &user,
+        access_token: "valid-token",
+        refresh_token: "refresh-token",
+        expires_at: laravel::now().timestamp().plus(30.minutes()),
+    })
+    .await?;
+
+    let http = client::fake()
+        .with(
+            "api.spotify.com/v1/me/player/recently-played*",
+            json!({
+                "items": [
+                    {
+                        "played_at": "2026-12-01T20:00:00Z",
+                        "track": {
+                            "id": "track-ok",
+                            "name": "Weird Fishes",
+                            "duration_ms": 318_000,
+                            "artists": [{ "name": "Radiohead" }],
+                            "album": {
+                                "name": "In Rainbows",
+                                "images": [
+                                    { "url": "https://i.scdn.co/image/ab67616d0000b27311111111", "width": 640, "height": 640 },
+                                    { "url": "https://i.scdn.co/image/ab67616d00001e0211111111", "width": 300, "height": 300 },
+                                    { "url": "https://i.scdn.co/image/ab67616d0000485111111111", "width": 64, "height": 64 }
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        "played_at": "2026-12-01T20:05:00Z",
+                        "track": {
+                            "id": "track-cdn-err",
+                            "name": "Jóga",
+                            "duration_ms": 305_000,
+                            "artists": [{ "name": "Björk" }],
+                            "album": {
+                                "name": "Homogenic",
+                                "images": [
+                                    { "url": "https://i.scdn.co/image/ab67616d00001e0222222222", "width": 300, "height": 300 }
+                                ]
+                            }
+                        }
+                    }
+                ]
+            }),
+        )
+        .with(
+            "i.scdn.co/image/ab67616d00001e0211111111",
+            client::response().body(JPEG),
+        )
+        .with("i.scdn.co/image/ab67616d00001e0222222222", 503)
+        .with("api.spotify.com/v1/me/player/currently-playing", 204)
+        .prevent_stray_requests();
+
+    app.job(SyncSpotifyConnection {
+        connection_id: connection.id,
+    })
+    .await
+    .assert_succeeded();
+
+    let key = Artwork::key_for("Radiohead", "In Rainbows");
+    let path = format!("artwork/{}/{key}.jpg", &key[..2]);
+    disk.assert_contents(&path, JPEG).await;
+    let local_url = storage::disk("public")?.url(&path).await?;
+
+    let listens = Listen::query()
+        .filter(Listen::user_id.eq(user.id))
+        .order_by(Listen::played_at.asc())
+        .get()
+        .await?;
+    assert_eq!(listens.len(), 2);
+    assert_eq!(listens[0].artwork_url.as_deref(), Some(local_url.as_str()));
+    assert_eq!(
+        listens[1].artwork_url.as_deref(),
+        Some("https://i.scdn.co/image/ab67616d00001e0222222222")
+    );
+
+    // The 640px and 64px variants were never requested.
+    http.assert_not_sent(|request| request.url().contains("b27311111111"));
+    http.assert_not_sent(|request| request.url().contains("485111111111"));
 
     Ok(())
 }
