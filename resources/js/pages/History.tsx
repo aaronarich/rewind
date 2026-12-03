@@ -63,7 +63,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder="Search artist, track, or album..."
-                        className="min-w-0 grow bg-white px-4 py-2.5 text-sm text-black placeholder-ink-subtle focus:bg-brand-tint focus:outline-none sm:w-72"
+                        className="min-w-0 grow appearance-none bg-white px-4 py-2.5 text-sm text-black placeholder-ink-subtle focus:bg-brand-tint focus:outline-none sm:w-72"
                     />
                     <button
                         type="submit"

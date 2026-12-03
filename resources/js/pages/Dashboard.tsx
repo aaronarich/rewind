@@ -77,15 +77,15 @@ export default function Dashboard({
                     <div
                         className={`${
                             now_playing ? 'lg:col-span-8 lg:border-r lg:border-black' : ''
-                        } grid grid-cols-2 divide-y divide-black sm:grid-cols-4 sm:divide-x sm:divide-y-0`}
+                        } grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-black`}
                     >
-                        <div className="flex flex-col justify-between p-5 sm:p-6">
+                        <div className="flex flex-col justify-between border-b border-black p-5 sm:border-b-0 sm:p-6">
                             <p className="font-mono text-xs text-ink-muted uppercase">Scrobbles</p>
                             <p className="mt-6 text-4xl font-normal tracking-tight text-black tabular-nums">
                                 {stats.total_listens.toLocaleString()}
                             </p>
                         </div>
-                        <div className="flex flex-col justify-between border-l border-black p-5 sm:border-l-0 sm:p-6">
+                        <div className="flex flex-col justify-between border-b border-l border-black p-5 sm:border-b-0 sm:border-l-0 sm:p-6">
                             <p className="font-mono text-xs text-ink-muted uppercase">Artists</p>
                             <p className="mt-6 text-4xl font-normal tracking-tight text-black tabular-nums">
                                 {stats.unique_artists.toLocaleString()}

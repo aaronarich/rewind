@@ -294,10 +294,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                     { key: 'recent', label: 'Recent Tracks', url: endpoints.public_recent },
                                     { key: 'stats', label: 'Listening Stats', url: endpoints.public_stats },
                                 ].map((item) => (
-                                    <div
-                                        key={item.key}
-                                        className="flex flex-wrap items-stretch justify-between bg-white"
-                                    >
+                                    <div key={item.key} className="flex items-stretch justify-between bg-white">
                                         <div className="flex min-w-0 grow items-center gap-3 px-4 py-3">
                                             <span className="shrink-0 bg-brand px-2 py-0.5 font-mono text-xs font-medium text-white">
                                                 GET
