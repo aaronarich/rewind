@@ -23,7 +23,7 @@ pub async fn show(
         .filter(Listen::user_id.eq(user.id))
         .order_by(Listen::played_at.desc())
         .order_by(Listen::id.desc())
-        .limit(15)
+        .limit(10)
         .get()
         .await?;
 
