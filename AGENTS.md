@@ -9,12 +9,12 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
 - `src/http/guards.rs` — Stateless `ApiTokens` `RequestGuard` (`Authorization: Token|Bearer <token>`, SHA-256 hashed).
 - `src/http/handlers/` — Request handlers organized by resource (`dashboard`, `history`, `listens`, `settings`, `api_tokens`, `profile_visibility`, `spotify_connections`, `listenbrainz`, `public_api`, `profiles`, `auth`, `welcome`).
 - `src/http/middleware/` — Application middleware (`HandleInertiaRequests`, `force_json`, `cache_immutable_assets`).
-- `src/models/` — Database models, policies, and factories (`User`, `ApiToken`, `Listen`, `NowPlaying`, `SpotifyConnection`, `Artwork`).
-- `src/actions/` — Reusable domain actions (`stats.rs`, `sync_spotify.rs`, `artwork.rs`).
-- `src/services/` — External integrations (`spotify.rs`, `cover_art.rs`).
-- `src/jobs/` — Queued jobs (`SyncSpotifyConnection`, `BackfillArtwork`).
+- `src/models/` — Database models, policies, and factories (`User`, `ApiToken`, `Listen`, `NowPlaying`, `SpotifyConnection`, `Artwork`, `TrackLengthLookup`).
+- `src/actions/` — Reusable domain actions (`stats.rs`, `sync_spotify.rs`, `artwork.rs`, `track_lengths.rs`).
+- `src/services/` — External integrations (`spotify.rs`, `cover_art.rs`, `track_lengths.rs`).
+- `src/jobs/` — Queued jobs (`SyncSpotifyConnection`, `BackfillArtwork`, `BackfillTrackLengths`).
 - `src/config/` — Application configuration (`database.rs` with SQLite default + WAL PRAGMAs, `services.rs`, `cors.rs`).
-- `src/console/` — Console commands (`rewind:create-user`, `rewind:import-lastfm`, `rewind:import-spotify`, `rewind:sync-spotify`, `rewind:backfill-artwork`, `rewind:set-avatar`) and the scheduler (Spotify playback poll every 10 seconds, artwork backfill daily at 07:00 UTC).
+- `src/console/` — Console commands (`rewind:create-user`, `rewind:import-lastfm`, `rewind:import-spotify`, `rewind:sync-spotify`, `rewind:backfill-artwork`, `rewind:backfill-track-lengths`, `rewind:set-avatar`) and the scheduler (Spotify playback poll every 10 seconds, artwork backfill daily at 07:00 UTC, track length backfill at 08:00 UTC).
 - `database/migrations/` — Forward-only SQL migrations.
 - `resources/js/` — Inertia React pages (`pages/`), `layouts/AppLayout.tsx`, shared components (`components/BrandMark.tsx`, `SectionBand.tsx`, `ListeningReport.tsx`, `TrackArtwork.tsx`, `DitheredImage.tsx`, `ThemeToggle.tsx`), and types (`types/rewind.ts`).
 - `deploy/` — Raspberry Pi deployment guide (`RASPBERRY_PI.md`), `systemd` units, and WAL-safe online SQLite backup script (`backup-sqlite.sh`).
@@ -29,13 +29,14 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
   - `rewind:import-spotify <username> <path> [--min-ms 30000]`
   - `rewind:sync-spotify`
   - `rewind:backfill-artwork [--limit N] [--retry-missing] [-v]`
+  - `rewind:backfill-track-lengths [--limit N] [--retry-missing] [-v]`
   - `rewind:set-avatar <username> <path>`
 - Lint Rust: `cargo clippy --all-targets -- -D warnings`
 - Format Rust: `cargo fmt`
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npx vp check --fix` (the linter crashes with SIGILL on the Pi; use `npx vp fmt resources/js` there)
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
-- Logs on the Pi: services run as **user** units, but Raspberry Pi OS keeps journald volatile, so `journalctl --user -u <unit>` finds nothing. Use `journalctl --user-unit <unit> -f` (e.g. `rewind`, `rewind-queue`, `rewind-artwork`). `resources/views/app.html` is read at startup, so changes to it need a `rewind.service` restart.
+- Logs on the Pi: services run as **user** units, but Raspberry Pi OS keeps journald volatile, so `journalctl --user -u <unit>` finds nothing. Use `journalctl --user-unit <unit> -f` (e.g. `rewind`, `rewind-queue`, `rewind-backfill`). `resources/views/app.html` is read at startup, so changes to it need a `rewind.service` restart.
 
 ## Rewind Architecture & Guardrails
 
@@ -43,6 +44,7 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
 - **Deduplication (`Listen::record`):** Exact duplicates use the unique key `(user_id, played_at, artist_name, track_name)`. Fuzzy deduplication applies **only across different sources** (`source != incoming`), matching by `isrc`, `external_id`, or Unicode `.to_lowercase()` artist+track within `max(incoming_duration, candidate_duration) + 60s` slack so legitimate same-source repeats are never dropped.
 - **Bulk Archive Imports:** Historical importers (`rewind:import-lastfm`, `rewind:import-spotify`) leave `raw_payload` as `NULL` to keep the SQLite file compact for 200k+ scrobble libraries, and `rewind:import-lastfm` uses batched multi-row `INSERT ... ON CONFLICT DO NOTHING`.
 - **Album Artwork (`rewind:backfill-artwork`, `BackfillArtwork`):** Cover art is cached locally on the `public` disk (`storage/app/public/artwork/<key[..2]>/<key>.<ext>`, served at `/storage/artwork/...`) and its URL written to `listens.artwork_url`; listens that already have an `artwork_url` (e.g. from Spotify sync) are never overwritten. Lookups go most-played first through `CoverArtFinder`: Cover Art Archive (via a MusicBrainz release-group search) → iTunes → Spotify catalog search (only when `SPOTIFY_CLIENT_ID`/`SECRET` are set; app-only client-credentials token). Every candidate must match artist **and** title (`closest_match`), so a wrong cover is worse than none. The `artworks` table records hits and misses per `release_key` (`Artwork::key_for`: SHA-256 of trimmed, lowercased artist + release); misses are rechecked after 30 days or with `--retry-missing`. A failed lookup (`LookupError`) is **not** recorded, so a later run retries it, and a run aborts after 5 consecutive failures. Respect the per-source throttles (MusicBrainz 1/s, iTunes ~20/min, Spotify 1/s) and send the `COVER_ART_CONTACT` User-Agent; tests disable throttling with `COVER_ART_THROTTLE=false`. A cache lock (`artwork-backfill`) keeps the manual command and the nightly job (200 lookups max) from overlapping.
+- **Track Lengths (`rewind:backfill-track-lengths`, `BackfillTrackLengths`):** Last.fm exports carry no track lengths, so listening time only counts listens whose `duration_ms` is set. The backfill fills `listens.duration_ms` where it is `NULL` and never overwrites one. It first copies lengths between a user's listens to the same artist + track, then looks up each release with length-less listens, most played first: one MusicBrainz recording search (`artist:"…" AND release:"…"`, `limit=100`) returns the whole track list, and Spotify (album search → `/albums/{id}/tracks`) is asked only when tracks are still unmatched. Titles match exactly first, then with qualifiers like "(Remastered)" ignored. `track_length_lookups` records each checked release by `Artwork::key_for`; releases that still have length-less listens are rechecked after 30 days or with `--retry-missing`. It shares the `artwork-backfill` lock and the MusicBrainz/Spotify throttles with the artwork backfill, so the two never run at once.
 - **Public Profiles (`/user/{username}`):** `profiles::show` renders the `Profile` page for users with `public_profile = true` (`User::find_public`; private and unknown usernames both 404). It shares `ListeningReport` with the dashboard, so chart changes apply to both. Avatars are set with `rewind:set-avatar` and stored on the `public` disk as `avatars/<username>-<content hash>.<ext>`. The homepage JSON preview shows a random listen from a public profile (`welcome::random_public_track`).
 - **Stats Performance (`src/actions/stats.rs`):** Pages use `compute_stats_cached` (45s). All-time charts rank from the covering indexes `(user_id, artist_name, track_name)` and `(user_id, artist_name, release_name)` and only then look up artwork for the winners; ranged charts group with a unary `+` (`GROUP BY +artist_name`) so SQLite stays on the `played_at` range index. Check `EXPLAIN QUERY PLAN` on a copy of the production database before changing these queries.
 - **Static Caching:** `cache_immutable_assets` marks `/build/assets/`, `/storage/artwork/` and `/storage/avatars/` as `immutable` for a year, so a file at those paths must never change in place—give it a new name instead.

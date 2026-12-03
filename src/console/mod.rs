@@ -1,4 +1,5 @@
 mod backfill_artwork;
+mod backfill_track_lengths;
 pub mod create_user;
 pub mod import_lastfm;
 pub mod import_spotify;
@@ -10,7 +11,7 @@ use laravel::schedule::{self, Schedule};
 
 use crate::actions::sync_spotify::poll_spotify_connections;
 use crate::config::services::Spotify;
-use crate::jobs::BackfillArtwork;
+use crate::jobs::{BackfillArtwork, BackfillTrackLengths};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -20,6 +21,11 @@ fn schedule(schedule: &mut Schedule) {
 
     // The scheduler runs on UTC, so this lands overnight in the Americas...
     schedule.job(BackfillArtwork).daily_at("07:00").without_overlapping();
+    // An hour later, because the two share a lock and whichever finds it taken skips its run.
+    schedule
+        .job(BackfillTrackLengths)
+        .daily_at("08:00")
+        .without_overlapping();
 }
 
 pub async fn poll_spotify() -> laravel::Result<()> {

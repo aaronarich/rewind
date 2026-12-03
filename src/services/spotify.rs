@@ -52,6 +52,18 @@ struct AlbumPage {
 }
 
 #[derive(Debug, Deserialize)]
+struct AlbumTrackPage {
+    #[serde(default)]
+    items: Vec<SpotifyAlbumTrack>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SpotifyAlbumTrack {
+    pub name: String,
+    pub duration_ms: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct SpotifyProfile {
     pub id: String,
     pub display_name: Option<String>,
@@ -100,6 +112,8 @@ pub struct SpotifyArtist {
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct SpotifyAlbum {
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
     #[serde(default)]
     pub artists: Vec<SpotifyArtist>,
@@ -221,6 +235,21 @@ pub async fn search_albums(access_token: &str, query: &str) -> Result<Vec<Spotif
     let search: AlbumSearchResponse = response.json().map_err(|_| SpotifyError::Decode)?;
 
     Ok(search.albums.items)
+}
+
+pub async fn album_tracks(access_token: &str, album_id: &str) -> Result<Vec<SpotifyAlbumTrack>, SpotifyError> {
+    let response = client::get(format!("{SPOTIFY_API_BASE}/albums/{album_id}/tracks"))
+        .token(access_token)
+        .accept_json()
+        .query([("limit", "50")])
+        .retry(3, Backoff::exponential(2.seconds()))
+        .retry_when(|error, _attempt| is_transient(error))
+        .await
+        .map_err(classify_client_error)?;
+
+    let page: AlbumTrackPage = response.json().map_err(|_| SpotifyError::Decode)?;
+
+    Ok(page.items)
 }
 
 pub async fn current_user_profile(access_token: &str) -> Result<SpotifyProfile, SpotifyError> {

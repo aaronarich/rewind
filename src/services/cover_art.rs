@@ -6,18 +6,18 @@ use laravel::task;
 use serde::Deserialize;
 
 use crate::config::services::{CoverArt, Spotify};
-use crate::services::spotify::{self, SpotifyAlbum, SpotifyError};
+use crate::services::spotify::{self, SpotifyAlbum, SpotifyAlbumTrack, SpotifyError};
 
 const MUSICBRAINZ_SEARCH_URL: &str = "https://musicbrainz.org/ws/2/release-group";
 const COVER_ART_ARCHIVE_URL: &str = "https://coverartarchive.org/release-group/{mbid}/front-500";
 const ITUNES_SEARCH_URL: &str = "https://itunes.apple.com/search";
 // MusicBrainz allows one request per second and iTunes roughly twenty per minute...
-const MUSICBRAINZ_INTERVAL: Duration = Duration::from_millis(1_100);
+pub(crate) const MUSICBRAINZ_INTERVAL: Duration = Duration::from_millis(1_100);
 const ITUNES_INTERVAL: Duration = Duration::from_millis(3_100);
-const SPOTIFY_INTERVAL: Duration = Duration::from_millis(1_000);
+pub(crate) const SPOTIFY_INTERVAL: Duration = Duration::from_millis(1_000);
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 // MusicBrainz sheds load with 503s that often outlast a couple of quick retries...
-const SEARCH_ATTEMPTS: u32 = 5;
+pub(crate) const SEARCH_ATTEMPTS: u32 = 5;
 
 #[derive(Debug)]
 pub struct CoverImage {
@@ -50,11 +50,7 @@ impl CoverArtFinder {
             user_agent: config.user_agent(),
             musicbrainz: Throttle::every(interval(MUSICBRAINZ_INTERVAL)),
             itunes: Throttle::every(interval(ITUNES_INTERVAL)),
-            spotify: spotify.is_configured().then(|| SpotifyCatalog {
-                config: spotify.clone(),
-                token: None,
-                throttle: Throttle::every(interval(SPOTIFY_INTERVAL)),
-            }),
+            spotify: SpotifyCatalog::new(spotify, interval(SPOTIFY_INTERVAL)),
         }
     }
 
@@ -166,14 +162,36 @@ impl CoverArtFinder {
     }
 }
 
-struct SpotifyCatalog {
+/// Spotify's public catalogue, read with an app-only token that is fetched once and reused until it expires.
+pub(crate) struct SpotifyCatalog {
     config: Spotify,
     token: Option<(String, Instant)>,
     throttle: Throttle,
 }
 
 impl SpotifyCatalog {
-    async fn search(&mut self, query: &str) -> Result<Vec<SpotifyAlbum>, SpotifyError> {
+    /// `None` when the app has no Spotify credentials.
+    pub(crate) fn new(config: &Spotify, interval: Duration) -> Option<Self> {
+        config.is_configured().then(|| Self {
+            config: config.clone(),
+            token: None,
+            throttle: Throttle::every(interval),
+        })
+    }
+
+    pub(crate) async fn tracks(&mut self, album_id: &str) -> Result<Vec<SpotifyAlbumTrack>, SpotifyError> {
+        self.throttle.wait().await;
+        let token = self.token().await?;
+
+        let result = spotify::album_tracks(&token, album_id).await;
+        if matches!(result, Err(SpotifyError::Unauthorized)) {
+            self.token = None;
+        }
+
+        result
+    }
+
+    pub(crate) async fn search(&mut self, query: &str) -> Result<Vec<SpotifyAlbum>, SpotifyError> {
         self.throttle.wait().await;
         let token = self.token().await?;
 
@@ -201,20 +219,20 @@ impl SpotifyCatalog {
     }
 }
 
-struct Throttle {
+pub(crate) struct Throttle {
     interval: Duration,
     last_request: Option<Instant>,
 }
 
 impl Throttle {
-    fn every(interval: Duration) -> Self {
+    pub(crate) fn every(interval: Duration) -> Self {
         Self {
             interval,
             last_request: None,
         }
     }
 
-    async fn wait(&mut self) {
+    pub(crate) async fn wait(&mut self) {
         if let Some(remaining) = self
             .last_request
             .and_then(|last| self.interval.checked_sub(last.elapsed()))
@@ -241,9 +259,24 @@ struct ReleaseGroup {
 }
 
 #[derive(Deserialize)]
-struct ArtistCredit {
+pub(crate) struct ArtistCredit {
     name: String,
     joinphrase: Option<String>,
+}
+
+/// Scrobbles usually carry only the lead artist, so accept either the full credit or its first name.
+pub(crate) fn credited_names(credits: &[ArtistCredit]) -> Vec<String> {
+    let full_credit = credits
+        .iter()
+        .map(|credit| format!("{}{}", credit.name, credit.joinphrase.as_deref().unwrap_or_default()))
+        .collect();
+
+    credits
+        .first()
+        .map(|lead| lead.name.clone())
+        .into_iter()
+        .chain([full_credit])
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -262,26 +295,14 @@ struct ItunesAlbum {
     artwork_url: Option<String>,
 }
 
-trait Candidate {
+pub(crate) trait Candidate {
     fn artists(&self) -> Vec<String>;
     fn title(&self) -> &str;
 }
 
 impl Candidate for ReleaseGroup {
-    /// Scrobbles usually carry only the lead artist, so accept either the full credit or its first name.
     fn artists(&self) -> Vec<String> {
-        let full_credit = self
-            .artist_credit
-            .iter()
-            .map(|credit| format!("{}{}", credit.name, credit.joinphrase.as_deref().unwrap_or_default()))
-            .collect();
-
-        self.artist_credit
-            .first()
-            .map(|lead| lead.name.clone())
-            .into_iter()
-            .chain([full_credit])
-            .collect()
+        credited_names(&self.artist_credit)
     }
 
     fn title(&self) -> &str {
@@ -311,7 +332,7 @@ impl Candidate for ItunesAlbum {
 
 /// Pick the first candidate by the same artist with the same title, preferring an exact title
 /// over one that only matches once qualifiers like "(Deluxe Edition)" are ignored.
-fn closest_match<'a, C: Candidate>(candidates: &'a [C], artist: &str, release: &str) -> Option<&'a C> {
+pub(crate) fn closest_match<'a, C: Candidate>(candidates: &'a [C], artist: &str, release: &str) -> Option<&'a C> {
     let artist = comparable(artist);
     let by_artist: Vec<&C> = candidates
         .iter()
@@ -333,7 +354,7 @@ fn closest_match<'a, C: Candidate>(candidates: &'a [C], artist: &str, release: &
 }
 
 /// Reduce a name to lowercase unaccented words so punctuation and typography differences don't matter.
-fn comparable(text: &str) -> String {
+pub(crate) fn comparable(text: &str) -> String {
     let folded = text.ascii().to_lowercase().replace('&', " and ");
     let words: Vec<&str> = folded
         .split(|ch: char| !ch.is_alphanumeric())
@@ -349,7 +370,7 @@ fn comparable(text: &str) -> String {
 }
 
 /// Drop bracketed qualifiers and iTunes' release-type suffixes: "Kid A (Deluxe Edition)" becomes "Kid A".
-fn without_qualifiers(title: &str) -> String {
+pub(crate) fn without_qualifiers(title: &str) -> String {
     let mut depth = 0usize;
     let mut plain = String::with_capacity(title.len());
 
@@ -376,7 +397,7 @@ fn without_qualifiers(title: &str) -> String {
     plain.to_owned()
 }
 
-fn lucene_phrase(text: &str) -> String {
+pub(crate) fn lucene_phrase(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 

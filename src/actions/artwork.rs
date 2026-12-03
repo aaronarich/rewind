@@ -8,8 +8,9 @@ use crate::config::services::{CoverArt, Spotify};
 use crate::models::{Artwork, Listen};
 use crate::services::cover_art::{CoverArtFinder, CoverImage};
 
-const LOCK_NAME: &str = "artwork-backfill";
-const MAX_CONSECUTIVE_FAILURES: usize = 5;
+// Shared with the track length backfill: both search MusicBrainz, which allows one request a second in total.
+pub(crate) const LOCK_NAME: &str = "artwork-backfill";
+pub(crate) const MAX_CONSECUTIVE_FAILURES: usize = 5;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct BackfillOptions {
@@ -48,9 +49,9 @@ pub enum Lookup {
 }
 
 /// Every spelling of one release found in `listens`, most played first.
-struct PendingRelease {
-    key: String,
-    spellings: Vec<Release>,
+pub(crate) struct PendingRelease {
+    pub(crate) key: String,
+    pub(crate) spellings: Vec<Release>,
 }
 
 /// Cache cover art for releases whose listens have none, then point those listens at it.
@@ -158,6 +159,11 @@ async fn releases_without_artwork() -> laravel::Result<Vec<PendingRelease>> {
     .select_as::<Release>()
     .await?;
 
+    Ok(group_spellings(releases))
+}
+
+/// Collect differently-cased spellings of one release, keeping the order of each release's first appearance.
+pub(crate) fn group_spellings(releases: Vec<Release>) -> Vec<PendingRelease> {
     let mut pending: Vec<PendingRelease> = Vec::new();
     let mut positions: HashMap<String, usize> = HashMap::new();
 
@@ -176,7 +182,7 @@ async fn releases_without_artwork() -> laravel::Result<Vec<PendingRelease>> {
         }
     }
 
-    Ok(pending)
+    pending
 }
 
 async fn remember(pending: &PendingRelease, image: Option<&CoverImage>) -> laravel::Result<Artwork> {
