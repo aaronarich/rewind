@@ -1,7 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import ListeningReport from '../components/ListeningReport';
 import AppLayout from '../layouts/AppLayout';
-import type { ListenItem, ListeningStats, NowPlayingItem } from '../types/rewind';
+import type { ListenItem, ListeningStats, NowPlayingItem, SharedUser } from '../types/rewind';
 import { formatRelativeTime } from '../types/rewind';
 
 interface Props {
@@ -21,12 +21,15 @@ export default function Dashboard({
     spotify_connected,
     spotify_last_synced_at,
 }: Props) {
+    const username = usePage<{ auth: { user: SharedUser } }>().props.auth.user.username;
+
     return (
         <AppLayout>
             <Head title="Dashboard — Rewind" />
 
             <ListeningReport
                 path="/dashboard"
+                username={username}
                 range={range}
                 intro={
                     spotify_connected

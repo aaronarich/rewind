@@ -84,6 +84,7 @@ export default function Profile({ profile, now_playing, stats, recent, range }: 
 
             <ListeningReport
                 path={`/user/${profile.username}`}
+                username={profile.username}
                 range={range}
                 intro={`What @${profile.username} has been listening to.`}
                 now_playing={now_playing}

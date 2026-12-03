@@ -3,14 +3,22 @@ use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    api_tokens, auth, dashboard, history, listens, profile_visibility, profiles, settings, spotify_connections, welcome,
+    albums, api_tokens, artists, auth, dashboard, history, listens, profile_visibility, profiles, settings,
+    spotify_connections, tracks, welcome,
 };
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route
         .get("/user/{username}", profiles::show)
-        .middleware(Throttle::per_minute(60).bucket("public-profile"));
+        .middleware(Throttle::per_minute(180).bucket("public-profile"));
+    route
+        .middleware(Throttle::per_minute(120).bucket("public-library"))
+        .group(|route| {
+            route.get("/user/{username}/artist", artists::show);
+            route.get("/user/{username}/album", albums::show);
+            route.get("/user/{username}/track", tracks::show);
+        });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);

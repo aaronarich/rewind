@@ -125,3 +125,80 @@ export function formatHours(ms: number): string {
     }
     return `${hours.toFixed(1)}h`;
 }
+
+export interface LibraryOwner {
+    username: string;
+    name: string;
+}
+
+export interface PlaySummary {
+    plays: number;
+    tracks: number;
+    albums: number;
+    listening_ms: number;
+    duration_ms: number | null;
+    artwork_url: string | null;
+    first_played_at: string | null;
+    last_played_at: string | null;
+}
+
+export interface TrackPlays {
+    track_name: string;
+    release_name: string | null;
+    artwork_url: string | null;
+    duration_ms: number | null;
+    plays: number;
+}
+
+export interface YearPlays {
+    year: string;
+    plays: number;
+}
+
+export interface ArtistReport {
+    summary: PlaySummary;
+    tracks: TrackPlays[];
+    albums: RankedAlbum[];
+    years: YearPlays[];
+    recent: ListenItem[];
+}
+
+export interface AlbumReport {
+    summary: PlaySummary;
+    tracks: TrackPlays[];
+    years: YearPlays[];
+    recent: ListenItem[];
+}
+
+export interface TrackReport {
+    summary: PlaySummary;
+    albums: RankedAlbum[];
+    years: YearPlays[];
+    recent: ListenItem[];
+}
+
+export function formatDate(iso: string | null): string {
+    if (!iso) {
+        return '—';
+    }
+
+    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function formatDateTime(iso: string): string {
+    return new Date(iso).toLocaleString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+export function formatTime(iso: string): string {
+    return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatPlays(plays: number): string {
+    return `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`;
+}

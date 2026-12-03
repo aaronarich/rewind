@@ -1,0 +1,99 @@
+import type { RankedAlbum } from '../types/rewind';
+import { formatPlays } from '../types/rewind';
+import { useArtworkLightbox } from './ArtworkLightbox';
+import DitheredImage from './DitheredImage';
+import { MusicLink, albumHref, artistHref } from './MusicLinks';
+
+// Rules are drawn on the cells, the same way the Overview columns draw theirs, so the two grids' dividers share
+// one set of column edges. A gap would take its pixels out of the row first and shift every divider.
+const CELL_RULES =
+    'border-rule max-sm:even:border-l sm:[&:not(:nth-child(4n))]:border-r max-sm:[&:not(:nth-last-child(-n+2))]:border-b sm:[&:not(:nth-last-child(-n+4))]:border-b';
+
+/** Album covers four to a row (two on phones), padded with blank cells so the last row's rules still line up. */
+export default function AlbumGrid({
+    albums,
+    username,
+    ranked = false,
+}: {
+    albums: RankedAlbum[];
+    username: string;
+    ranked?: boolean;
+}) {
+    return (
+        <ul className="grid grid-cols-2 sm:grid-cols-4">
+            {albums.map((album, index) => (
+                <AlbumTile
+                    key={`${album.artist_name}-${album.release_name}`}
+                    album={album}
+                    username={username}
+                    rank={ranked ? index + 1 : undefined}
+                />
+            ))}
+            {Array.from({ length: (4 - (albums.length % 4)) % 4 }, (_, index) => (
+                <li key={`filler-${index}`} aria-hidden="true" className={`aspect-square bg-paper ${CELL_RULES}`} />
+            ))}
+        </ul>
+    );
+}
+
+function AlbumTile({ album, username, rank }: { album: RankedAlbum; username: string; rank?: number }) {
+    const plays = formatPlays(album.plays);
+    const { open, lightbox } = useArtworkLightbox(
+        album.artwork_url,
+        album.release_name,
+        `${album.artist_name} · ${plays}`,
+    );
+
+    return (
+        <li className={`group relative aspect-square overflow-hidden bg-brand ${CELL_RULES}`}>
+            {album.artwork_url ? (
+                <DitheredImage src={album.artwork_url} alt="" pixels={112} className="absolute inset-0 size-full" />
+            ) : (
+                <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    className="absolute top-1/2 left-1/2 size-1/3 -translate-x-1/2 -translate-y-[60%] text-white/70"
+                >
+                    <rect x="4" y="4" width="16" height="16" />
+                    <circle cx="12" cy="12" r="4.5" />
+                    <circle cx="12" cy="12" r="1" fill="currentColor" />
+                </svg>
+            )}
+            {album.artwork_url && (
+                <button
+                    type="button"
+                    aria-label={`View cover: ${album.release_name}`}
+                    onClick={open}
+                    className="absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
+                />
+            )}
+            {/* The caption lets taps through to the cover button behind it; only its two links take them. */}
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-linear-to-t from-black/85 via-black/25 via-55% to-transparent p-3 text-white sm:p-4">
+                {rank !== undefined && (
+                    <span className="font-mono text-xs text-white/70">{String(rank).padStart(2, '0')}</span>
+                )}
+                <p className="mt-1 line-clamp-2 text-sm leading-snug font-medium sm:text-base">
+                    <MusicLink
+                        href={albumHref(username, album.artist_name, album.release_name)}
+                        className="pointer-events-auto hover:text-white! focus-visible:text-white!"
+                    >
+                        {album.release_name}
+                    </MusicLink>
+                </p>
+                <p className="mt-0.5 truncate text-xs text-white/85 sm:text-sm">
+                    <MusicLink
+                        href={artistHref(username, album.artist_name)}
+                        className="pointer-events-auto hover:text-white! focus-visible:text-white!"
+                    >
+                        {album.artist_name}
+                    </MusicLink>
+                </p>
+                <p className="mt-1 font-mono text-xs text-white/85 tabular-nums">{plays}</p>
+            </div>
+            {lightbox}
+        </li>
+    );
+}

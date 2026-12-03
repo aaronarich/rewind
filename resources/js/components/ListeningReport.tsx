@@ -1,19 +1,17 @@
 import { router, usePoll } from '@inertiajs/react';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import type { ListenItem, ListeningStats, NowPlayingItem, RankedAlbum } from '../types/rewind';
-import { formatDurationMs, formatHours, formatRelativeTime } from '../types/rewind';
-import { useArtworkLightbox } from './ArtworkLightbox';
-import DitheredImage from './DitheredImage';
+import type { ListenItem, ListeningStats, NowPlayingItem } from '../types/rewind';
+import { formatDurationMs, formatHours } from '../types/rewind';
+import AlbumGrid from './AlbumTile';
+import ListenList from './ListenList';
+import { MusicLink, albumHref, artistHref, trackHref } from './MusicLinks';
 import SectionBand from './SectionBand';
 import TrackArtwork from './TrackArtwork';
 
-// Rules are drawn on the cells, the same way the Overview columns draw theirs, so the two grids' dividers share
-// one set of column edges. A gap would take its pixels out of the row first and shift every divider.
-const ALBUM_CELL_RULES =
-    'border-rule max-sm:even:border-l sm:[&:not(:nth-child(4n))]:border-r max-sm:[&:not(:nth-last-child(-n+2))]:border-b sm:[&:not(:nth-last-child(-n+4))]:border-b';
-
-// The server asks Spotify what is playing every ten seconds; the page keeps up at the same pace.
-const REFRESH_MS = 10_000;
+// The server asks Spotify what is playing every ten seconds. Asking the server twice as often keeps the page at
+// most a few seconds behind it; each refresh is a couple of kilobytes.
+const REFRESH_MS = 5_000;
 const LIVE_PROPS = ['now_playing', 'recent', 'stats', 'profile', 'spotify_last_synced_at'];
 
 const RANGES = [
@@ -26,6 +24,7 @@ const RANGES = [
 /** The range bar and the Overview, Top charts, Top albums and Recent bands shared by the dashboard and public profiles. */
 export default function ListeningReport({
     path,
+    username,
     range,
     intro,
     now_playing,
@@ -35,6 +34,8 @@ export default function ListeningReport({
     emptyRecent,
 }: {
     path: string;
+    /** Whose library the artist, album and track links lead into. */
+    username: string;
     range: string;
     intro: ReactNode;
     now_playing: NowPlayingItem | null;
@@ -46,6 +47,26 @@ export default function ListeningReport({
     const maxArtistPlays = stats.top_artists[0]?.plays ?? 1;
 
     usePoll(REFRESH_MS, { only: LIVE_PROPS });
+
+    // Browsers slow or freeze timers in a background tab, and phones do it for a locked screen, so coming back
+    // would otherwise show whatever was playing when the tab was left until the next tick.
+    useEffect(() => {
+        const refresh = () => {
+            if (document.visibilityState === 'visible') {
+                router.reload({ only: LIVE_PROPS });
+            }
+        };
+
+        document.addEventListener('visibilitychange', refresh);
+        window.addEventListener('pageshow', refresh);
+        window.addEventListener('online', refresh);
+
+        return () => {
+            document.removeEventListener('visibilitychange', refresh);
+            window.removeEventListener('pageshow', refresh);
+            window.removeEventListener('online', refresh);
+        };
+    }, []);
 
     function selectRange(nextRange: string) {
         router.get(path, { range: nextRange }, { preserveState: true, preserveScroll: true });
@@ -135,11 +156,29 @@ export default function ListeningReport({
                                     accent
                                 />
                                 <div className="min-w-0 grow">
-                                    <p className="truncate text-base font-medium text-ink">{now_playing.track_name}</p>
-                                    <p className="mt-0.5 truncate text-sm text-ink-muted">{now_playing.artist_name}</p>
+                                    <p className="truncate text-base font-medium text-ink">
+                                        <MusicLink
+                                            href={trackHref(username, now_playing.artist_name, now_playing.track_name)}
+                                        >
+                                            {now_playing.track_name}
+                                        </MusicLink>
+                                    </p>
+                                    <p className="mt-0.5 truncate text-sm text-ink-muted">
+                                        <MusicLink href={artistHref(username, now_playing.artist_name)}>
+                                            {now_playing.artist_name}
+                                        </MusicLink>
+                                    </p>
                                     {now_playing.release_name && (
                                         <p className="mt-0.5 truncate font-mono text-xs text-ink-subtle">
-                                            {now_playing.release_name}
+                                            <MusicLink
+                                                href={albumHref(
+                                                    username,
+                                                    now_playing.artist_name,
+                                                    now_playing.release_name,
+                                                )}
+                                            >
+                                                {now_playing.release_name}
+                                            </MusicLink>
                                         </p>
                                     )}
                                 </div>
@@ -174,7 +213,12 @@ export default function ListeningReport({
                                                 <span className="mr-2.5 font-mono text-xs text-ink-subtle group-hover:text-accent">
                                                     {String(index + 1).padStart(2, '0')}
                                                 </span>
-                                                <span className="font-medium">{artist.artist_name}</span>
+                                                <MusicLink
+                                                    href={artistHref(username, artist.artist_name)}
+                                                    className="font-medium"
+                                                >
+                                                    {artist.artist_name}
+                                                </MusicLink>
                                             </span>
                                             <span className="shrink-0 font-mono text-xs text-ink tabular-nums">
                                                 {artist.plays}
@@ -214,9 +258,17 @@ export default function ListeningReport({
                                             </span>
                                             <div className="min-w-0">
                                                 <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
-                                                    {track.track_name}
+                                                    <MusicLink
+                                                        href={trackHref(username, track.artist_name, track.track_name)}
+                                                    >
+                                                        {track.track_name}
+                                                    </MusicLink>
                                                 </p>
-                                                <p className="truncate text-xs text-ink-muted">{track.artist_name}</p>
+                                                <p className="truncate text-xs text-ink-muted">
+                                                    <MusicLink href={artistHref(username, track.artist_name)}>
+                                                        {track.artist_name}
+                                                    </MusicLink>
+                                                </p>
                                             </div>
                                         </div>
                                         <span className="shrink-0 border border-accent bg-brand-soft px-2 py-0.5 font-mono text-xs font-medium text-accent tabular-nums">
@@ -238,22 +290,7 @@ export default function ListeningReport({
                 {stats.top_albums.length === 0 ? (
                     <p className="px-5 py-5 text-sm text-ink-muted sm:px-6">No albums recorded for this range yet.</p>
                 ) : (
-                    <ul className="grid grid-cols-2 sm:grid-cols-4">
-                        {stats.top_albums.map((album, index) => (
-                            <AlbumTile
-                                key={`${album.artist_name}-${album.release_name}`}
-                                album={album}
-                                rank={index + 1}
-                            />
-                        ))}
-                        {Array.from({ length: (4 - (stats.top_albums.length % 4)) % 4 }, (_, index) => (
-                            <li
-                                key={`filler-${index}`}
-                                aria-hidden="true"
-                                className={`aspect-square bg-paper ${ALBUM_CELL_RULES}`}
-                            />
-                        ))}
-                    </ul>
+                    <AlbumGrid albums={stats.top_albums} username={username} ranked />
                 )}
             </SectionBand>
 
@@ -269,93 +306,9 @@ export default function ListeningReport({
                         {emptyRecent ?? <p className="text-sm font-medium text-ink">No scrobbles yet.</p>}
                     </div>
                 ) : (
-                    <ul className="grow divide-y divide-rule/15">
-                        {recent.map((listen) => (
-                            <li
-                                key={listen.id}
-                                className="group flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-brand-tint sm:px-6"
-                            >
-                                <div className="flex min-w-0 items-center gap-3.5">
-                                    <TrackArtwork
-                                        src={listen.artwork_url}
-                                        alt={listen.release_name ?? listen.track_name}
-                                        artist={listen.artist_name}
-                                    />
-                                    <div className="min-w-0">
-                                        <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
-                                            {listen.track_name}
-                                        </p>
-                                        <p className="truncate text-xs text-ink-muted">
-                                            {listen.artist_name}
-                                            {listen.release_name ? ` — ${listen.release_name}` : ''}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
-                                    <span className="hidden border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-ink sm:inline">
-                                        {listen.source}
-                                    </span>
-                                    <span className="hidden font-mono tabular-nums sm:inline">
-                                        {formatDurationMs(listen.duration_ms)}
-                                    </span>
-                                    <time
-                                        dateTime={listen.played_at}
-                                        title={listen.played_at}
-                                        className="w-16 text-right font-mono tabular-nums"
-                                    >
-                                        {formatRelativeTime(listen.played_at)}
-                                    </time>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+                    <ListenList listens={recent} username={username} />
                 )}
             </SectionBand>
         </>
-    );
-}
-
-function AlbumTile({ album, rank }: { album: RankedAlbum; rank: number }) {
-    const plays = `${album.plays.toLocaleString()} ${album.plays === 1 ? 'play' : 'plays'}`;
-    const { open, lightbox } = useArtworkLightbox(
-        album.artwork_url,
-        album.release_name,
-        `${album.artist_name} · ${plays}`,
-    );
-
-    return (
-        <li className={`group relative aspect-square overflow-hidden bg-brand ${ALBUM_CELL_RULES}`}>
-            {album.artwork_url ? (
-                <DitheredImage src={album.artwork_url} alt="" pixels={112} className="absolute inset-0 size-full" />
-            ) : (
-                <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    className="absolute top-1/2 left-1/2 size-1/3 -translate-x-1/2 -translate-y-[60%] text-white/70"
-                >
-                    <rect x="4" y="4" width="16" height="16" />
-                    <circle cx="12" cy="12" r="4.5" />
-                    <circle cx="12" cy="12" r="1" fill="currentColor" />
-                </svg>
-            )}
-            <div className="absolute inset-0 flex flex-col justify-end bg-linear-to-t from-black/85 via-black/25 via-55% to-transparent p-3 text-white sm:p-4">
-                <span className="font-mono text-xs text-white/70">{String(rank).padStart(2, '0')}</span>
-                <p className="mt-1 line-clamp-2 text-sm leading-snug font-medium sm:text-base">{album.release_name}</p>
-                <p className="mt-0.5 truncate text-xs text-white/85 sm:text-sm">{album.artist_name}</p>
-                <p className="mt-1 font-mono text-xs text-white/85 tabular-nums">{plays}</p>
-            </div>
-            {album.artwork_url && (
-                <button
-                    type="button"
-                    aria-label={`View cover: ${album.release_name}`}
-                    onClick={open}
-                    className="absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
-                />
-            )}
-            {lightbox}
-        </li>
     );
 }

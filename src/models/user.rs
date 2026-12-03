@@ -50,6 +50,16 @@ impl User {
             .first_or_fail()
             .await
     }
+
+    /// Find a user whose listening a viewer may see: anyone's public profile, or the viewer's own private one.
+    pub async fn find_visible_to(username: &str, viewer: Option<&Self>) -> laravel::Result<Self> {
+        let username = username.to_lowercase();
+
+        match viewer {
+            Some(viewer) if viewer.username == username => Ok(viewer.clone()),
+            _ => Self::find_public(&username).await,
+        }
+    }
 }
 
 #[factory(User)]

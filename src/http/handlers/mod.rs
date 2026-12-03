@@ -1,4 +1,6 @@
+pub mod albums;
 pub mod api_tokens;
+pub mod artists;
 pub mod auth;
 pub mod dashboard;
 pub mod history;
@@ -9,4 +11,5 @@ pub mod profiles;
 pub mod public_api;
 pub mod settings;
 pub mod spotify_connections;
+pub mod tracks;
 pub mod welcome;
