@@ -59,6 +59,15 @@ impl NowPlaying {
         let started_at = laravel::now().timestamp();
         let expires_at = started_at.plus(ttl_seconds.clamp(15, 1800).seconds());
 
+        Self::set_between(user_id, track, started_at, expires_at).await
+    }
+
+    pub async fn set_between(
+        user_id: i64,
+        track: NowPlayingTrack,
+        started_at: Timestamp,
+        expires_at: Timestamp,
+    ) -> laravel::Result<Self> {
         Self::update_or_create(
             Self::user_id.eq(user_id),
             create!(Self {
@@ -74,6 +83,18 @@ impl NowPlaying {
             }),
         )
         .await
+    }
+
+    /// The user's row whether or not it has expired, for telling a new track from the one already stored.
+    pub async fn latest_for(user_id: i64) -> laravel::Result<Option<Self>> {
+        Self::query().filter(Self::user_id.eq(user_id)).first().await
+    }
+
+    pub fn is_track(&self, track: &NowPlayingTrack) -> bool {
+        self.source == track.source
+            && self.artist_name == track.artist_name
+            && self.track_name == track.track_name
+            && self.release_name == track.release_name
     }
 
     pub async fn clear_for_source(user_id: i64, source: &str) -> laravel::Result<()> {

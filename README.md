@@ -13,7 +13,7 @@ Rewind gives you full ownership of your listening history without relying on Las
   - Works out of the box with **Web Scrobbler**, **Pano Scrobbler**, **Multi-Scrobbler**, **Navidrome**, and any other client supporting a custom ListenBrainz server URL.
 - **Spotify OAuth & Scheduled Polling:**
   - Encrypted OAuth access & refresh tokens stored locally with AES-256 (`Encrypted<String>`).
-  - Scheduled background sync every 15 minutes (`SyncAllSpotifyConnections`) with automatic token refresh, cursor tracking, deduplication, and currently-playing updates.
+  - Near-real-time sync: now playing is polled every 10 seconds and plays are recorded as each track finishes, with automatic token refresh, cursor tracking, deduplication, and currently-playing updates.
   - Manual "Sync now" button in Settings and `rewind:sync-spotify` CLI command.
 - **Historical Import CLIs:**
   - `rewind:import-lastfm <username> <path>` bulk-imports Last.fm CSV or JSON archives (optimized for 200k+ scrobble histories using batched `ON CONFLICT DO NOTHING` inserts).

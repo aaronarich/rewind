@@ -165,8 +165,8 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                         <p className="font-mono text-xs text-accent">02</p>
                         <h2 className="mt-2 text-base font-medium text-ink">Spotify scheduled sync</h2>
                         <p className="mt-2 text-sm leading-6 text-ink-muted">
-                            Automatically polls Spotify&apos;s recently played endpoint every 15 minutes and stores
-                            encrypted OAuth tokens locally.
+                            Checks what you&apos;re playing every 10 seconds, records each track as it finishes, and
+                            stores encrypted OAuth tokens locally.
                         </p>
                     </div>
 

@@ -23,26 +23,3 @@ impl SyncSpotifyConnection {
         Ok(())
     }
 }
-
-#[derive(Queueable)]
-pub struct SyncAllSpotifyConnections;
-
-#[job]
-impl SyncAllSpotifyConnections {
-    pub async fn handle(self) -> laravel::Result<()> {
-        let config = laravel::config().section::<Spotify>().clone();
-        if !config.is_configured() {
-            return Ok(());
-        }
-
-        let connections = SpotifyConnection::all().await?;
-
-        for connection in connections {
-            if let Err(error) = sync_spotify_connection(connection, &config).await {
-                tracing::error!(error = %error, "failed to sync Spotify connection");
-            }
-        }
-
-        Ok(())
-    }
-}

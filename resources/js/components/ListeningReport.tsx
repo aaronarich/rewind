@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePoll } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { ListenItem, ListeningStats, NowPlayingItem, RankedAlbum } from '../types/rewind';
 import { formatDurationMs, formatHours, formatRelativeTime } from '../types/rewind';
@@ -10,6 +10,10 @@ import TrackArtwork from './TrackArtwork';
 // one set of column edges. A gap would take its pixels out of the row first and shift every divider.
 const ALBUM_CELL_RULES =
     'border-rule max-sm:even:border-l sm:[&:not(:nth-child(4n))]:border-r max-sm:[&:not(:nth-last-child(-n+2))]:border-b sm:[&:not(:nth-last-child(-n+4))]:border-b';
+
+// The server asks Spotify what is playing every ten seconds; the page keeps up at the same pace.
+const REFRESH_MS = 10_000;
+const LIVE_PROPS = ['now_playing', 'recent', 'stats', 'profile', 'spotify_last_synced_at'];
 
 const RANGES = [
     { value: '7d', label: '7D' },
@@ -39,6 +43,8 @@ export default function ListeningReport({
     emptyRecent?: ReactNode;
 }) {
     const maxArtistPlays = stats.top_artists[0]?.plays ?? 1;
+
+    usePoll(REFRESH_MS, { only: LIVE_PROPS });
 
     function selectRange(nextRange: string) {
         router.get(path, { range: nextRange }, { preserveState: true, preserveScroll: true });

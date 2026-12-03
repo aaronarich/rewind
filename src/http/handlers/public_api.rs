@@ -6,6 +6,8 @@ use crate::actions::stats::{StatsRange, compute_stats_cached};
 use crate::models::{Listen, NowPlaying, User};
 
 const PUBLIC_CACHE_CONTROL: &str = "public, max-age=30, stale-while-revalidate=60";
+// Now playing is polled every ten seconds, so a longer cache would only make it look stale.
+const NOW_PLAYING_CACHE_CONTROL: &str = "public, max-age=10";
 
 #[laravel::query]
 pub struct RecentQuery {
@@ -78,7 +80,7 @@ pub async fn now_playing(Params(username): Params<String>) -> laravel::Result<Re
         }),
     };
 
-    Ok(Json(body).with_header("cache-control", PUBLIC_CACHE_CONTROL))
+    Ok(Json(body).with_header("cache-control", NOW_PLAYING_CACHE_CONTROL))
 }
 
 pub async fn recent(Params(username): Params<String>, Query(query): Query<RecentQuery>) -> laravel::Result<Response> {

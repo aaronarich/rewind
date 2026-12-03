@@ -3,6 +3,8 @@ Description=Run Rewind Task Scheduler Every Minute
 
 [Timer]
 OnCalendar=*-*-* *:*:00
+# Sub-minute tasks repeat only for the rest of the minute, so a late start would leave a gap in the polling.
+AccuracySec=1s
 Persistent=true
 Unit=rewind-scheduler.service
 
