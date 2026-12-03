@@ -10,6 +10,7 @@ use crate::services::cover_art::{
     ArtistCredit, LookupError, MUSICBRAINZ_INTERVAL, SEARCH_ATTEMPTS, SPOTIFY_INTERVAL, SpotifyCatalog, Throttle,
     closest_match, comparable, credited_names, lucene_phrase, without_qualifiers,
 };
+use crate::services::spotify::SpotifyError;
 
 const MUSICBRAINZ_RECORDING_URL: &str = "https://musicbrainz.org/ws/2/recording";
 
@@ -19,6 +20,8 @@ pub struct TrackLengths {
     pub durations_ms: HashMap<String, i64>,
     /// The source that answered, or the first of them when both did.
     pub source: Option<&'static str>,
+    /// Spotify was rate limited, so tracks still without a length may have one there.
+    pub spotify_skipped: bool,
 }
 
 struct CatalogTrack {
@@ -52,8 +55,11 @@ impl TrackLengthFinder {
         lengths.add("musicbrainz", tracks, &recordings);
 
         if lengths.durations_ms.len() < tracks.len() {
-            let album = self.search_spotify(artist, release).await?;
-            lengths.add("spotify", tracks, &album);
+            match self.search_spotify(artist, release).await {
+                Ok(album) => lengths.add("spotify", tracks, &album),
+                Err(LookupError::Spotify(SpotifyError::RateLimited)) => lengths.spotify_skipped = true,
+                Err(error) => return Err(error),
+            }
         }
 
         Ok(lengths)

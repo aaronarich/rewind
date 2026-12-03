@@ -241,3 +241,57 @@ async fn track_length_lookups_that_fail_are_retried_later_and_a_run_stops_after_
 
     Ok(())
 }
+
+#[laravel::test(app = app_with_spotify)]
+async fn track_lengths_keep_musicbrainz_answers_while_spotify_is_rate_limited(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    scrobble(&user, "Hovvdy", Some("Taster"), "Problem").await?;
+    scrobble(&user, "Hovvdy", Some("Taster"), "Meg").await?;
+    for number in 1..=6 {
+        scrobble(&user, "Artist", Some(&format!("Album {number}")), "Track").await?;
+    }
+
+    let http = client::fake()
+        .with(
+            "musicbrainz.org/ws/2/recording*Hovvdy*",
+            recordings(&[("Problem", Some(150_000), "Hovvdy", "Taster")]),
+        )
+        .with("musicbrainz.org/ws/2/recording*", recordings(&[]))
+        .with(
+            "accounts.spotify.com/api/token",
+            json!({ "access_token": "app-token", "token_type": "Bearer", "expires_in": 3600 }),
+        )
+        .with("api.spotify.com/*", 429)
+        .prevent_stray_requests();
+
+    app.command("rewind:backfill-track-lengths -v")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Hovvdy — Taster: 1/2 tracks from musicbrainz")
+        .assert_error_output_contains(
+            "Looked up 7 releases (1 found, 0 missing, 0 failed, 6 skipped while Spotify was rate limited)",
+        );
+
+    let lengths = lengths(&user).await?;
+    assert_eq!(
+        lengths[..2],
+        [("Meg".to_owned(), None), ("Problem".to_owned(), Some(150_000))]
+    );
+    assert!(lengths[2..].iter().all(|(_, length)| length.is_none()));
+    // Nothing is recorded as checked, so a later run asks Spotify again.
+    app.assert_database_count("track_length_lookups", 0).await;
+
+    let spotify_requests = http
+        .recorded()
+        .into_iter()
+        .filter(|(request, _)| request.url().contains("api.spotify.com"))
+        .count();
+    // One search, with its two retries.
+    assert_eq!(
+        spotify_requests, 3,
+        "Spotify should be left alone once a search is rate limited"
+    );
+
+    Ok(())
+}

@@ -15,6 +15,8 @@ const ITUNES_SEARCH_URL: &str = "https://itunes.apple.com/search";
 pub(crate) const MUSICBRAINZ_INTERVAL: Duration = Duration::from_millis(1_100);
 const ITUNES_INTERVAL: Duration = Duration::from_millis(3_100);
 pub(crate) const SPOTIFY_INTERVAL: Duration = Duration::from_millis(1_000);
+// A 429 from Spotify outlasts quick retries, so a run does without it for a while instead of failing every lookup.
+const SPOTIFY_RATE_LIMIT_PAUSE: Duration = Duration::from_secs(15 * 60);
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 // MusicBrainz sheds load with 503s that often outlast a couple of quick retries...
 pub(crate) const SEARCH_ATTEMPTS: u32 = 5;
@@ -57,6 +59,7 @@ impl CoverArtFinder {
     /// Find a release's front cover from the Cover Art Archive, then iTunes, then Spotify when it's configured.
     ///
     /// `Ok(None)` means every source answered and none had the release; an error means the answer is still unknown.
+    /// While Spotify is rate limited that error is `SpotifyError::RateLimited`, raised without asking Spotify.
     pub async fn find(&mut self, artist: &str, release: &str) -> Result<Option<CoverImage>, LookupError> {
         if let Some(image) = self.search_cover_art_archive(artist, release).await? {
             return Ok(Some(image));
@@ -200,6 +203,7 @@ pub(crate) struct SpotifyCatalog {
     config: Spotify,
     token: Option<(String, Instant)>,
     throttle: Throttle,
+    rate_limited_until: Option<Instant>,
 }
 
 impl SpotifyCatalog {
@@ -209,28 +213,43 @@ impl SpotifyCatalog {
             config: config.clone(),
             token: None,
             throttle: Throttle::every(interval),
+            rate_limited_until: None,
         })
     }
 
     pub(crate) async fn tracks(&mut self, album_id: &str) -> Result<Vec<SpotifyAlbumTrack>, SpotifyError> {
-        self.throttle.wait().await;
-        let token = self.token().await?;
-
+        let token = self.ready().await?;
         let result = spotify::album_tracks(&token, album_id).await;
-        if matches!(result, Err(SpotifyError::Unauthorized)) {
-            self.token = None;
-        }
 
-        result
+        self.note(result)
     }
 
     pub(crate) async fn search(&mut self, query: &str) -> Result<Vec<SpotifyAlbum>, SpotifyError> {
-        self.throttle.wait().await;
-        let token = self.token().await?;
-
+        let token = self.ready().await?;
         let result = spotify::search_albums(&token, query).await;
-        if matches!(result, Err(SpotifyError::Unauthorized)) {
-            self.token = None;
+
+        self.note(result)
+    }
+
+    /// A token for the next request, or `RateLimited` without asking Spotify while a rate limit is being waited out.
+    async fn ready(&mut self) -> Result<String, SpotifyError> {
+        if self.rate_limited_until.is_some_and(|until| Instant::now() < until) {
+            return Err(SpotifyError::RateLimited);
+        }
+
+        self.throttle.wait().await;
+        let token = self.token().await;
+
+        self.note(token)
+    }
+
+    fn note<T>(&mut self, result: Result<T, SpotifyError>) -> Result<T, SpotifyError> {
+        match &result {
+            Err(SpotifyError::Unauthorized) => self.token = None,
+            Err(SpotifyError::RateLimited) => {
+                self.rate_limited_until = Some(Instant::now() + SPOTIFY_RATE_LIMIT_PAUSE);
+            }
+            _ => {}
         }
 
         result

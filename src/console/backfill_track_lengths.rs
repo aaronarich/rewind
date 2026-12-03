@@ -23,7 +23,7 @@ pub async fn backfill_lengths(
     let options = BackfillOptions { limit, retry_missing };
 
     let outcome = backfill_track_lengths(&cover_art, &spotify, options, |release, lookup, outcome| {
-        let done = outcome.found + outcome.missing + outcome.failed;
+        let done = looked_up(outcome);
         let result = match lookup {
             LengthsLookup::Found {
                 source,
@@ -31,6 +31,7 @@ pub async fn backfill_lengths(
                 wanted,
             } => format!("{matched}/{wanted} tracks from {source}"),
             LengthsLookup::Missing => "no lengths found".to_owned(),
+            LengthsLookup::Skipped => "skipped while Spotify is rate limited".to_owned(),
             LengthsLookup::Failed(error) => format!("lookup failed: {error}"),
         };
         console.verbose(format!(
@@ -56,7 +57,7 @@ pub async fn backfill_lengths(
 
     let summary = format!(
         "Looked up {} releases ({}) and updated {} listens.",
-        outcome.lookups,
+        looked_up(&outcome),
         tally(&outcome),
         outcome.listens_updated
     );
@@ -74,9 +75,19 @@ pub async fn backfill_lengths(
     Ok(0)
 }
 
+fn looked_up(outcome: &LengthsOutcome) -> usize {
+    outcome.found + outcome.missing + outcome.failed + outcome.skipped
+}
+
 fn tally(outcome: &LengthsOutcome) -> String {
-    format!(
+    let tally = format!(
         "{} found, {} missing, {} failed",
         outcome.found, outcome.missing, outcome.failed
-    )
+    );
+
+    if outcome.skipped == 0 {
+        tally
+    } else {
+        format!("{tally}, {} skipped while Spotify was rate limited", outcome.skipped)
+    }
 }

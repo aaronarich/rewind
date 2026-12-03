@@ -7,8 +7,8 @@ use laravel::{cache, db, storage};
 
 use crate::config::services::{CoverArt, Spotify};
 use crate::models::{Artwork, Listen};
-use crate::services::cover_art::{CoverArtFinder, CoverImage, download_spotify_image};
-use crate::services::spotify::SPOTIFY_CDN_HOST;
+use crate::services::cover_art::{CoverArtFinder, CoverImage, LookupError, download_spotify_image};
+use crate::services::spotify::{SPOTIFY_CDN_HOST, SpotifyError};
 
 // Shared with the track length backfill: both search MusicBrainz, which allows one request a second in total.
 pub(crate) const LOCK_NAME: &str = "artwork-backfill";
@@ -29,6 +29,8 @@ pub struct BackfillOutcome {
     pub found: usize,
     pub missing: usize,
     pub failed: usize,
+    /// Releases only Spotify could still have had, left unrecorded because it was rate limited.
+    pub skipped: usize,
     /// Releases whose new listens were pointed at artwork cached by an earlier run.
     pub linked: usize,
     pub deferred: usize,
@@ -48,6 +50,7 @@ pub struct Release {
 pub enum Lookup {
     Found { source: &'static str },
     Missing,
+    Skipped,
     Failed(String),
 }
 
@@ -160,6 +163,10 @@ pub async fn backfill(
                     remember(&pending.release, None).await?;
                     outcome.missing += 1;
                     Lookup::Missing
+                }
+                Err(LookupError::Spotify(SpotifyError::RateLimited)) => {
+                    outcome.skipped += 1;
+                    Lookup::Skipped
                 }
                 Err(error) => {
                     outcome.failed += 1;

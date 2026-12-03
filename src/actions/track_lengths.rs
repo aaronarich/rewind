@@ -18,6 +18,8 @@ pub struct LengthsOutcome {
     pub found: usize,
     pub missing: usize,
     pub failed: usize,
+    /// Releases with nothing on MusicBrainz, left unrecorded because Spotify was rate limited.
+    pub skipped: usize,
     pub deferred: usize,
     pub listens_updated: u64,
     /// Lookups kept failing, so the run stopped early rather than keep hitting a struggling API.
@@ -32,6 +34,7 @@ pub enum LengthsLookup {
         wanted: usize,
     },
     Missing,
+    Skipped,
     Failed(String),
 }
 
@@ -75,7 +78,10 @@ pub async fn backfill_track_lengths(
             let lookup = match finder.find(&release.artist_name, &release.release_name, &tracks).await {
                 Ok(lengths) => {
                     outcome.listens_updated += apply(&pending, &lengths).await?;
-                    remember(&pending, lengths.source).await?;
+                    // Without Spotify's answer the release stays unrecorded, so a later run asks again.
+                    if !lengths.spotify_skipped {
+                        remember(&pending, lengths.source).await?;
+                    }
 
                     match lengths.source {
                         Some(source) => {
@@ -85,6 +91,10 @@ pub async fn backfill_track_lengths(
                                 matched: lengths.durations_ms.len(),
                                 wanted: tracks.len(),
                             }
+                        }
+                        None if lengths.spotify_skipped => {
+                            outcome.skipped += 1;
+                            LengthsLookup::Skipped
                         }
                         None => {
                             outcome.missing += 1;

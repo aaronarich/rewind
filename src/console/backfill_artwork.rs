@@ -22,10 +22,11 @@ pub async fn backfill_artwork(
     let options = BackfillOptions { limit, retry_missing };
 
     let outcome = backfill(&cover_art, &spotify, options, |release, lookup, outcome| {
-        let done = outcome.found + outcome.missing + outcome.failed;
+        let done = looked_up(outcome);
         let result = match lookup {
             Lookup::Found { source } => format!("found on {source}"),
             Lookup::Missing => "no artwork found".to_owned(),
+            Lookup::Skipped => "skipped while Spotify is rate limited".to_owned(),
             Lookup::Failed(error) => format!("lookup failed: {error}"),
         };
         console.verbose(format!(
@@ -46,7 +47,7 @@ pub async fn backfill_artwork(
 
     let summary = format!(
         "Looked up {} releases ({}) and updated {} listens.",
-        outcome.lookups,
+        looked_up(&outcome),
         tally(&outcome),
         outcome.listens_updated
     );
@@ -64,9 +65,19 @@ pub async fn backfill_artwork(
     Ok(0)
 }
 
+fn looked_up(outcome: &BackfillOutcome) -> usize {
+    outcome.found + outcome.missing + outcome.failed + outcome.skipped
+}
+
 fn tally(outcome: &BackfillOutcome) -> String {
-    format!(
+    let tally = format!(
         "{} found, {} missing, {} failed",
         outcome.found, outcome.missing, outcome.failed
-    )
+    );
+
+    if outcome.skipped == 0 {
+        tally
+    } else {
+        format!("{tally}, {} skipped while Spotify was rate limited", outcome.skipped)
+    }
 }

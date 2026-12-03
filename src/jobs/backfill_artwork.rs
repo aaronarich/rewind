@@ -28,6 +28,7 @@ impl BackfillArtwork {
             found = outcome.found,
             missing = outcome.missing,
             failed = outcome.failed,
+            skipped = outcome.skipped,
             linked = outcome.linked,
             deferred = outcome.deferred,
             listens_updated = outcome.listens_updated,
@@ -65,6 +66,7 @@ impl BackfillTrackLengths {
             found = outcome.found,
             missing = outcome.missing,
             failed = outcome.failed,
+            skipped = outcome.skipped,
             deferred = outcome.deferred,
             listens_updated = outcome.listens_updated,
             "track length backfill finished"

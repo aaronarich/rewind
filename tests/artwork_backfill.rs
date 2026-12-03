@@ -563,3 +563,61 @@ async fn backfill_mirrors_existing_spotify_cdn_listens_and_prefers_300px_variant
 
     Ok(())
 }
+
+#[laravel::test(app = app_with_spotify)]
+async fn backfill_carries_on_without_spotify_once_it_is_rate_limited(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    for number in 1..=7 {
+        listen(
+            &user,
+            "Artist",
+            Some(&format!("Album {number}")),
+            &format!("Track {number}"),
+        )
+        .await?;
+    }
+    listen(&user, "Hovvdy", Some("Taster"), "Problem").await?;
+
+    let http = client::fake()
+        .with(
+            "itunes.apple.com/*term=Hovvdy*",
+            itunes_albums(&[("Hovvdy", "Taster", "https://itunes.test/taster/100x100bb.jpg")]),
+        )
+        .with("itunes.test/taster/*", client::response().body(JPEG))
+        .with("musicbrainz.org/*", release_groups(&[]))
+        .with("itunes.apple.com/*", itunes_albums(&[]))
+        .with(
+            "accounts.spotify.com/api/token",
+            json!({ "access_token": "app-token", "token_type": "Bearer", "expires_in": 3600 }),
+        )
+        .with("api.spotify.com/*", 429)
+        .prevent_stray_requests();
+
+    app.command("rewind:backfill-artwork -v")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("skipped while Spotify is rate limited")
+        .assert_error_output_contains(
+            "Looked up 8 releases (1 found, 0 missing, 0 failed, 7 skipped while Spotify was rate limited)",
+        );
+
+    // The other sources still answer, and what only Spotify could have had is left for a later run.
+    disk.assert_contents(&artwork_path("Hovvdy", "Taster", "jpg"), JPEG)
+        .await;
+    app.assert_database_count("artworks", 1).await;
+
+    let spotify_searches = http
+        .recorded()
+        .into_iter()
+        .filter(|(request, _)| request.url().contains("api.spotify.com"))
+        .count();
+    // One search, with its two retries.
+    assert_eq!(
+        spotify_searches, 3,
+        "Spotify should be left alone once a search is rate limited"
+    );
+
+    Ok(())
+}
