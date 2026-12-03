@@ -5,6 +5,7 @@ pub mod history;
 pub mod listenbrainz;
 pub mod listens;
 pub mod profile_visibility;
+pub mod profiles;
 pub mod public_api;
 pub mod settings;
 pub mod spotify_connections;

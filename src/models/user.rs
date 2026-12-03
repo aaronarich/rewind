@@ -1,6 +1,7 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, HasMany, HasOne, IntoCreate, create, factory, model};
+use laravel::storage;
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
@@ -14,6 +15,7 @@ pub struct User {
     pub username: String,
     #[default]
     pub public_profile: bool,
+    pub avatar_path: Option<String>,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
@@ -31,6 +33,23 @@ pub struct User {
     pub now_playing: HasOne<Option<NowPlaying>>,
     #[has_one]
     pub spotify_connection: HasOne<Option<SpotifyConnection>>,
+}
+
+impl User {
+    pub async fn avatar_url(&self) -> laravel::Result<Option<String>> {
+        match self.avatar_path.as_deref() {
+            Some(path) => Ok(Some(storage::disk("public")?.url(path).await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Find a user whose profile is public; private and unknown usernames both fail with a 404.
+    pub async fn find_public(username: &str) -> laravel::Result<Self> {
+        Self::query()
+            .filter(Self::username.eq(username.to_lowercase()) & Self::public_profile.eq(true))
+            .first_or_fail()
+            .await
+    }
 }
 
 #[factory(User)]

@@ -384,7 +384,7 @@ fn is_not_found(error: &Error) -> bool {
     matches!(error, Error::Status(response) if response.status() == 404)
 }
 
-fn image_extension(bytes: &[u8]) -> Option<&'static str> {
+pub fn image_extension(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0xFF, 0xD8, 0xFF, ..] => Some("jpg"),
         [0x89, b'P', b'N', b'G', ..] => Some("png"),

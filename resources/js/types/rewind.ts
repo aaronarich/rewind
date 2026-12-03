@@ -2,6 +2,7 @@ export interface SharedUser {
     id: number;
     name: string;
     username: string;
+    public_profile: boolean;
     email: string;
 }
 

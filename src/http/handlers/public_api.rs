@@ -53,7 +53,7 @@ impl From<Listen> for PublicListen {
 }
 
 pub async fn now_playing(Params(username): Params<String>) -> laravel::Result<Response> {
-    let user = find_public_user(&username).await?;
+    let user = User::find_public(&username).await?;
     let active = NowPlaying::active_for(user.id).await?;
 
     let body = match active {
@@ -82,7 +82,7 @@ pub async fn now_playing(Params(username): Params<String>) -> laravel::Result<Re
 }
 
 pub async fn recent(Params(username): Params<String>, Query(query): Query<RecentQuery>) -> laravel::Result<Response> {
-    let user = find_public_user(&username).await?;
+    let user = User::find_public(&username).await?;
 
     let base = Listen::query().filter(Listen::user_id.eq(user.id));
     let total = base.count().await?;
@@ -106,7 +106,7 @@ pub async fn recent(Params(username): Params<String>, Query(query): Query<Recent
 }
 
 pub async fn stats(Params(username): Params<String>, Query(query): Query<StatsQuery>) -> laravel::Result<Response> {
-    let user = find_public_user(&username).await?;
+    let user = User::find_public(&username).await?;
     let range = StatsRange::parse(query.range.as_deref());
     let stats = compute_stats_cached(user.id, range, query.limit).await?;
 
@@ -115,13 +115,4 @@ pub async fn stats(Params(username): Params<String>, Query(query): Query<StatsQu
         "stats": stats,
     }))
     .with_header("cache-control", PUBLIC_CACHE_CONTROL))
-}
-
-async fn find_public_user(username: &str) -> laravel::Result<User> {
-    let normalized = username.to_lowercase();
-
-    User::query()
-        .filter(User::username.eq(normalized) & User::public_profile.eq(true))
-        .first_or_fail()
-        .await
 }

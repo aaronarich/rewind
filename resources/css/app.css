@@ -16,17 +16,47 @@
     --color-brand-hover: #1a23d9;
     --color-brand-soft: #eef0ff;
     --color-brand-tint: #f5f7ff;
+    /* brand is for fills that carry white text; accent is for text, borders and outlines drawn on paper. */
+    --color-accent: #2732ff;
+    --color-paper: #ffffff;
     --color-ink: #000000;
     --color-ink-muted: #4b4b52;
     --color-ink-subtle: #71717a;
     --color-rule: #000000;
     --color-surface: #fafafa;
+
+    --animate-pop: pop 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    @keyframes pop {
+        from {
+            opacity: 0;
+            transform: scale(0.94);
+        }
+    }
 }
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
     html {
-        background-color: #ffffff;
-        color: #000000;
+        background-color: var(--color-paper);
+        color: var(--color-ink);
+        color-scheme: light;
+    }
+
+    /* Cobalt is too dim to read on black, so dark mode keeps it for fills and lightens only the accent. */
+    html.dark {
+        --color-brand-hover: #3d47ff;
+        --color-brand-soft: #171a4a;
+        --color-brand-tint: #101233;
+        --color-accent: #7a84ff;
+        --color-paper: #0a0a0b;
+        --color-ink: #f2f2f3;
+        --color-ink-muted: #a1a1aa;
+        --color-ink-subtle: #8a8a93;
+        --color-rule: #e4e4e7;
+        --color-surface: #111113;
+        color-scheme: dark;
     }
 
     ::selection {

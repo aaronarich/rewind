@@ -82,6 +82,12 @@ pub struct ListeningStats {
     pub top_albums: Vec<RankedAlbum>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, db::FromRow)]
+pub struct ProfileSummary {
+    pub total_listens: i64,
+    pub first_listen_at: Option<Timestamp>,
+}
+
 #[derive(db::FromRow)]
 struct TotalsRow {
     total_listens: i64,
@@ -97,10 +103,33 @@ pub async fn compute_stats_cached(user_id: i64, range: StatsRange, limit: i64) -
     cache::remember(&key, 45.seconds(), async || compute_stats(user_id, range, limit).await).await
 }
 
+/// All-time totals for a profile header, independent of the selected stats range.
+pub async fn profile_summary_cached(user_id: i64) -> laravel::Result<ProfileSummary> {
+    let key = format!("profile-summary:v1:{user_id}");
+
+    cache::remember(&key, 45.seconds(), async || {
+        let summary = db::query!(
+            "SELECT COUNT(*) AS total_listens, MIN(played_at) AS first_listen_at
+             FROM listens
+             WHERE user_id = {user_id}"
+        )
+        .select_one_as::<ProfileSummary>()
+        .await?;
+
+        Ok(summary.unwrap_or(ProfileSummary {
+            total_listens: 0,
+            first_listen_at: None,
+        }))
+    })
+    .await
+}
+
 pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> laravel::Result<ListeningStats> {
     let limit = limit.clamp(1, 50);
 
     let (totals, top_artists, top_tracks, top_albums) = match range.since() {
+        // The unary + keeps SQLite from picking a grouping index over the played_at range, which is far smaller
+        // for a recent window than a pass over the user's whole history.
         Some(since) => {
             let totals = db::query!(
                 "SELECT COUNT(*) AS total_listens,
@@ -117,7 +146,7 @@ pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> larav
                 "SELECT artist_name, COUNT(*) AS plays
                  FROM listens
                  WHERE user_id = {user_id} AND played_at >= {since}
-                 GROUP BY artist_name
+                 GROUP BY +artist_name
                  ORDER BY plays DESC, artist_name ASC
                  LIMIT {limit}"
             )
@@ -128,7 +157,7 @@ pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> larav
                 "SELECT artist_name, track_name, MAX(release_name) AS release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
                  FROM listens
                  WHERE user_id = {user_id} AND played_at >= {since}
-                 GROUP BY artist_name, track_name
+                 GROUP BY +artist_name, +track_name
                  ORDER BY plays DESC, track_name ASC
                  LIMIT {limit}"
             )
@@ -139,7 +168,7 @@ pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> larav
                 "SELECT artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
                  FROM listens
                  WHERE user_id = {user_id} AND played_at >= {since} AND release_name IS NOT NULL AND release_name != ''
-                 GROUP BY artist_name, release_name
+                 GROUP BY +artist_name, +release_name
                  ORDER BY plays DESC, release_name ASC
                  LIMIT {limit}"
             )
@@ -148,14 +177,17 @@ pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> larav
 
             (totals, top_artists, top_tracks, top_albums)
         }
+        // All-time charts rank from covering indexes first and only then look up a cover for the few winners;
+        // grouping with MAX(artwork_url) directly would visit every row in the table.
         None => {
             let totals = db::query!(
-                "SELECT COUNT(*) AS total_listens,
-                        COUNT(DISTINCT artist_name) AS unique_artists,
-                        COUNT(DISTINCT artist_name || char(0) || track_name) AS unique_tracks,
-                        COALESCE(SUM(duration_ms), 0) AS total_listening_ms
-                 FROM listens
-                 WHERE user_id = {user_id}"
+                "SELECT (SELECT COUNT(*) FROM listens WHERE user_id = {user_id}) AS total_listens,
+                        (SELECT COUNT(*) FROM (SELECT 1 FROM listens WHERE user_id = {user_id} GROUP BY artist_name))
+                            AS unique_artists,
+                        (SELECT COUNT(*) FROM (SELECT 1 FROM listens WHERE user_id = {user_id}
+                                               GROUP BY artist_name, track_name)) AS unique_tracks,
+                        (SELECT COALESCE(SUM(duration_ms), 0) FROM listens WHERE user_id = {user_id})
+                            AS total_listening_ms"
             )
             .select_one_as::<TotalsRow>()
             .await?;
@@ -172,23 +204,44 @@ pub async fn compute_stats(user_id: i64, range: StatsRange, limit: i64) -> larav
             .await?;
 
             let top_tracks = db::query!(
-                "SELECT artist_name, track_name, MAX(release_name) AS release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
-                 FROM listens
-                 WHERE user_id = {user_id}
-                 GROUP BY artist_name, track_name
-                 ORDER BY plays DESC, track_name ASC
-                 LIMIT {limit}"
+                "WITH top AS (
+                     SELECT artist_name, track_name, COUNT(*) AS plays
+                     FROM listens
+                     WHERE user_id = {user_id}
+                     GROUP BY artist_name, track_name
+                     ORDER BY plays DESC, track_name ASC
+                     LIMIT {limit}
+                 )
+                 SELECT top.artist_name, top.track_name,
+                        (SELECT MAX(release_name) FROM listens
+                          WHERE user_id = {user_id} AND artist_name = top.artist_name
+                            AND track_name = top.track_name) AS release_name,
+                        (SELECT MAX(artwork_url) FROM listens
+                          WHERE user_id = {user_id} AND artist_name = top.artist_name
+                            AND track_name = top.track_name) AS artwork_url,
+                        top.plays
+                 FROM top
+                 ORDER BY top.plays DESC, top.track_name ASC"
             )
             .select_as::<RankedTrack>()
             .await?;
 
             let top_albums = db::query!(
-                "SELECT artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
-                 FROM listens
-                 WHERE user_id = {user_id} AND release_name IS NOT NULL AND release_name != ''
-                 GROUP BY artist_name, release_name
-                 ORDER BY plays DESC, release_name ASC
-                 LIMIT {limit}"
+                "WITH top AS (
+                     SELECT artist_name, release_name, COUNT(*) AS plays
+                     FROM listens
+                     WHERE user_id = {user_id} AND release_name IS NOT NULL AND release_name != ''
+                     GROUP BY artist_name, release_name
+                     ORDER BY plays DESC, release_name ASC
+                     LIMIT {limit}
+                 )
+                 SELECT top.artist_name, top.release_name,
+                        (SELECT MAX(artwork_url) FROM listens
+                          WHERE user_id = {user_id} AND artist_name = top.artist_name
+                            AND release_name = top.release_name) AS artwork_url,
+                        top.plays
+                 FROM top
+                 ORDER BY top.plays DESC, top.release_name ASC"
             )
             .select_as::<RankedAlbum>()
             .await?;

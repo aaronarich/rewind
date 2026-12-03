@@ -7,16 +7,16 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, trusted loopback proxies, and middleware.
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `listenbrainz.rs`, `channels.rs`).
 - `src/http/guards.rs` — Stateless `ApiTokens` `RequestGuard` (`Authorization: Token|Bearer <token>`, SHA-256 hashed).
-- `src/http/handlers/` — Request handlers organized by resource (`dashboard`, `history`, `listens`, `settings`, `api_tokens`, `profile_visibility`, `spotify_connections`, `listenbrainz`, `public_api`, `auth`, `welcome`).
-- `src/http/middleware/` — Application middleware (`HandleInertiaRequests`, `force_json`).
+- `src/http/handlers/` — Request handlers organized by resource (`dashboard`, `history`, `listens`, `settings`, `api_tokens`, `profile_visibility`, `spotify_connections`, `listenbrainz`, `public_api`, `profiles`, `auth`, `welcome`).
+- `src/http/middleware/` — Application middleware (`HandleInertiaRequests`, `force_json`, `cache_immutable_assets`).
 - `src/models/` — Database models, policies, and factories (`User`, `ApiToken`, `Listen`, `NowPlaying`, `SpotifyConnection`, `Artwork`).
 - `src/actions/` — Reusable domain actions (`stats.rs`, `sync_spotify.rs`, `artwork.rs`).
 - `src/services/` — External integrations (`spotify.rs`, `cover_art.rs`).
 - `src/jobs/` — Queued jobs (`SyncSpotifyConnection`, `SyncAllSpotifyConnections`, `BackfillArtwork`).
 - `src/config/` — Application configuration (`database.rs` with SQLite default + WAL PRAGMAs, `services.rs`, `cors.rs`).
-- `src/console/` — Console commands (`rewind:create-user`, `rewind:import-lastfm`, `rewind:import-spotify`, `rewind:sync-spotify`, `rewind:backfill-artwork`) and the scheduler (Spotify sync every 15 minutes, artwork backfill daily at 07:00 UTC).
+- `src/console/` — Console commands (`rewind:create-user`, `rewind:import-lastfm`, `rewind:import-spotify`, `rewind:sync-spotify`, `rewind:backfill-artwork`, `rewind:set-avatar`) and the scheduler (Spotify sync every 15 minutes, artwork backfill daily at 07:00 UTC).
 - `database/migrations/` — Forward-only SQL migrations.
-- `resources/js/` — Inertia React pages (`pages/`), `layouts/AppLayout.tsx`, shared components (`components/BrandMark.tsx`, `SectionBand.tsx`, `TrackArtwork.tsx`), and types (`types/rewind.ts`).
+- `resources/js/` — Inertia React pages (`pages/`), `layouts/AppLayout.tsx`, shared components (`components/BrandMark.tsx`, `SectionBand.tsx`, `ListeningReport.tsx`, `TrackArtwork.tsx`, `DitheredImage.tsx`, `ThemeToggle.tsx`), and types (`types/rewind.ts`).
 - `deploy/` — Raspberry Pi deployment guide (`RASPBERRY_PI.md`), `systemd` units, and WAL-safe online SQLite backup script (`backup-sqlite.sh`).
 - `tests/` — Feature and unit/integration tests (`#[laravel::test]`).
 
@@ -29,10 +29,11 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
   - `rewind:import-spotify <username> <path> [--min-ms 30000]`
   - `rewind:sync-spotify`
   - `rewind:backfill-artwork [--limit N] [--retry-missing] [-v]`
+  - `rewind:set-avatar <username> <path>`
 - Lint Rust: `cargo clippy --all-targets -- -D warnings`
 - Format Rust: `cargo fmt`
 - Typecheck frontend: `npm run types:check`
-- Lint/format frontend: `npm run check` / `npx vp check --fix`
+- Lint/format frontend: `npm run check` / `npx vp check --fix` (the linter crashes with SIGILL on the Pi; use `npx vp fmt resources/js` there)
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 - Logs on the Pi: services run as **user** units, but Raspberry Pi OS keeps journald volatile, so `journalctl --user -u <unit>` finds nothing. Use `journalctl --user-unit <unit> -f` (e.g. `rewind`, `rewind-queue`, `rewind-artwork`). `resources/views/app.html` is read at startup, so changes to it need a `rewind.service` restart.
 
@@ -42,10 +43,14 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
 - **Deduplication (`Listen::record`):** Exact duplicates use the unique key `(user_id, played_at, artist_name, track_name)`. Fuzzy deduplication applies **only across different sources** (`source != incoming`), matching by `isrc`, `external_id`, or Unicode `.to_lowercase()` artist+track within `max(incoming_duration, candidate_duration) + 60s` slack so legitimate same-source repeats are never dropped.
 - **Bulk Archive Imports:** Historical importers (`rewind:import-lastfm`, `rewind:import-spotify`) leave `raw_payload` as `NULL` to keep the SQLite file compact for 200k+ scrobble libraries, and `rewind:import-lastfm` uses batched multi-row `INSERT ... ON CONFLICT DO NOTHING`.
 - **Album Artwork (`rewind:backfill-artwork`, `BackfillArtwork`):** Cover art is cached locally on the `public` disk (`storage/app/public/artwork/<key[..2]>/<key>.<ext>`, served at `/storage/artwork/...`) and its URL written to `listens.artwork_url`; listens that already have an `artwork_url` (e.g. from Spotify sync) are never overwritten. Lookups go most-played first through `CoverArtFinder`: Cover Art Archive (via a MusicBrainz release-group search) → iTunes → Spotify catalog search (only when `SPOTIFY_CLIENT_ID`/`SECRET` are set; app-only client-credentials token). Every candidate must match artist **and** title (`closest_match`), so a wrong cover is worse than none. The `artworks` table records hits and misses per `release_key` (`Artwork::key_for`: SHA-256 of trimmed, lowercased artist + release); misses are rechecked after 30 days or with `--retry-missing`. A failed lookup (`LookupError`) is **not** recorded, so a later run retries it, and a run aborts after 5 consecutive failures. Respect the per-source throttles (MusicBrainz 1/s, iTunes ~20/min, Spotify 1/s) and send the `COVER_ART_CONTACT` User-Agent; tests disable throttling with `COVER_ART_THROTTLE=false`. A cache lock (`artwork-backfill`) keeps the manual command and the nightly job (200 lookups max) from overlapping.
+- **Public Profiles (`/user/{username}`):** `profiles::show` renders the `Profile` page for users with `public_profile = true` (`User::find_public`; private and unknown usernames both 404). It shares `ListeningReport` with the dashboard, so chart changes apply to both. Avatars are set with `rewind:set-avatar` and stored on the `public` disk as `avatars/<username>-<content hash>.<ext>`. The homepage JSON preview shows a random listen from a public profile (`welcome::random_public_track`).
+- **Stats Performance (`src/actions/stats.rs`):** Pages use `compute_stats_cached` (45s). All-time charts rank from the covering indexes `(user_id, artist_name, track_name)` and `(user_id, artist_name, release_name)` and only then look up artwork for the winners; ranged charts group with a unary `+` (`GROUP BY +artist_name`) so SQLite stays on the `played_at` range index. Check `EXPLAIN QUERY PLAN` on a copy of the production database before changing these queries.
+- **Static Caching:** `cache_immutable_assets` marks `/build/assets/`, `/storage/artwork/` and `/storage/avatars/` as `immutable` for a year, so a file at those paths must never change in place—give it a new name instead.
 - **Security & Auth:** Public registration defaults to closed (`ALLOW_REGISTRATION=false`). API tokens store only SHA-256 hashes and are shown once via encrypted session flash. Spotify OAuth tokens are encrypted at rest with `Encrypted<String>`. `invalid_grant` sets `needs_reauth = true`; `invalid_client` must not disable user connections. Public `/api/users/{username}/*` endpoints enforce `public_profile = true` and return `404` for both private and unknown usernames.
 - **UI Design System:**
-  - **Palette:** Pure white background (`#FFFFFF`), solid black text & rules (`#000000`), and `#2732FF` cobalt accents (`--color-brand` in `resources/css/app.css`). No dark-mode chrome or soft pastel gradients.
-  - **Geometry:** Sharp **90° right angles** everywhere—no rounded corners or drop shadows. Use `1px solid #000` full-bleed architectural grid dividers, `SectionBand` with rotated vertical left gutter labels, and full-height (`min-h-screen` + `grow`) bands extending seamlessly to the footer.
+  - **Palette:** Light and dark themes share one set of tokens in `resources/css/app.css`: `paper` (background), `ink` (text), `rule` (borders), `surface`, `brand` (`#2732FF` cobalt fills, same in both themes, always with literal `text-white`) and `accent` (cobalt text, borders and outlines; lightened to `#7A84FF` in dark for contrast). Never use `bg-white`, `text-black` or `border-black` for chrome. `html.dark` switches the theme; `ThemeToggle` stores the choice in `localStorage.theme` and an inline script in `app.html` applies it before paint (default: system preference). No soft pastel gradients.
+  - **Images:** Covers and avatars render through `DitheredImage` (4×4 Bayer colour dither on a canvas, Game Boy Camera style) and dissolve to the original on hover or press. No zoom effects.
+  - **Geometry:** Sharp **90° right angles** everywhere—no rounded corners or drop shadows. Use 1px `border-rule` full-bleed architectural grid dividers, `SectionBand` with rotated vertical left gutter labels, and full-height (`min-h-screen` + `grow`) bands extending seamlessly to the footer.
   - **Favicon:** `public/favicon.svg` (⏪ emoji) and `public/favicon.ico` (rendered fallback), linked from `resources/views/app.html` with a `?v=N` query. Bump `N` when changing either icon, because Cloudflare caches them.
   - **Typography:** **Space Grotesk** for UI & headings paired with **Space Mono** for numbers (`tabular-nums`), timestamps, source tags, and API paths.
 

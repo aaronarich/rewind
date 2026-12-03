@@ -2,7 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::actions::stats::{StatsRange, compute_stats};
+use crate::actions::stats::{StatsRange, compute_stats_cached};
 use crate::models::{Listen, NowPlaying, SpotifyConnection, User};
 
 #[laravel::query]
@@ -18,7 +18,7 @@ pub async fn show(
     let range = StatsRange::parse(query.range.as_deref());
 
     let now_playing = NowPlaying::active_for(user.id).await?;
-    let stats = compute_stats(user.id, range, 8).await?;
+    let stats = compute_stats_cached(user.id, range, 8).await?;
     let recent = Listen::query()
         .filter(Listen::user_id.eq(user.id))
         .order_by(Listen::played_at.desc())

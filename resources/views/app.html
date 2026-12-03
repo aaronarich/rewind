@@ -3,6 +3,17 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <script>
+            // Runs before first paint so a saved or system dark theme never flashes white.
+            (function () {
+                try {
+                    var saved = localStorage.getItem('theme');
+                    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+                    document.documentElement.classList.toggle('dark', dark);
+                } catch (e) {}
+            })();
+        </script>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
         <link rel="icon" href="/favicon.ico?v=2" sizes="any">
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -12,7 +23,7 @@
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
         {{ inertia_head }}
     </head>
-    <body class="bg-white text-black antialiased">
+    <body class="bg-paper text-ink antialiased">
         {{ inertia }}
     </body>
 </html>

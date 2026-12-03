@@ -45,10 +45,10 @@ export default function History({ listens, search, page, per_page, total, has_mo
             <Head title="History — Rewind" />
 
             {/* Sub-header strip with integrated flush search */}
-            <div className="flex flex-wrap items-stretch justify-between border-b border-black bg-white">
-                <div className="flex items-center px-4 py-3 text-sm text-black sm:px-5">
+            <div className="flex flex-wrap items-stretch justify-between border-b border-rule bg-paper">
+                <div className="flex items-center px-4 py-3 text-sm text-ink sm:px-5">
                     Listening history —{' '}
-                    <span className="ml-1.5 font-mono text-xs text-brand tabular-nums">
+                    <span className="ml-1.5 font-mono text-xs text-accent tabular-nums">
                         {total.toLocaleString()} {total === 1 ? 'scrobble' : 'scrobbles'}
                         {search ? ` matching "${search}"` : ''}
                     </span>
@@ -56,18 +56,18 @@ export default function History({ listens, search, page, per_page, total, has_mo
 
                 <form
                     onSubmit={submitSearch}
-                    className="flex w-full items-stretch border-t border-black sm:w-auto sm:border-t-0 sm:border-l"
+                    className="flex w-full items-stretch border-t border-rule sm:w-auto sm:border-t-0 sm:border-l"
                 >
                     <input
                         type="search"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder="Search artist, track, or album..."
-                        className="min-w-0 grow appearance-none bg-white px-4 py-2.5 text-sm text-black placeholder-ink-subtle focus:bg-brand-tint focus:outline-none sm:w-72"
+                        className="min-w-0 grow appearance-none bg-paper px-4 py-2.5 text-sm text-ink placeholder-ink-subtle focus:bg-brand-tint focus:outline-none sm:w-72"
                     />
                     <button
                         type="submit"
-                        className="cursor-pointer shrink-0 border-l border-black bg-brand px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                        className="cursor-pointer shrink-0 border-l border-rule bg-brand px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
                     >
                         Search
                     </button>
@@ -75,7 +75,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                         <button
                             type="button"
                             onClick={clearSearch}
-                            className="cursor-pointer shrink-0 border-l border-black bg-white px-4 py-2.5 text-sm text-black transition-colors hover:bg-black hover:text-white"
+                            className="cursor-pointer shrink-0 border-l border-rule bg-paper px-4 py-2.5 text-sm text-ink transition-colors hover:bg-ink hover:text-paper"
                         >
                             Clear
                         </button>
@@ -91,7 +91,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                             <button
                                 type="button"
                                 onClick={clearSearch}
-                                className="mt-4 cursor-pointer border border-black bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-brand hover:text-white"
+                                className="mt-4 cursor-pointer border border-rule bg-paper px-4 py-2 text-xs font-medium text-ink transition-colors hover:bg-brand hover:text-white"
                             >
                                 Reset search
                             </button>
@@ -99,7 +99,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                     </div>
                 ) : (
                     <div className="grow">
-                        <ul className="divide-y divide-black/15 border-b border-black/15">
+                        <ul className="divide-y divide-rule/15 border-b border-rule/15">
                             {listens.map((listen) => (
                                 <li
                                     key={listen.id}
@@ -111,7 +111,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                             alt={listen.release_name ?? listen.track_name}
                                         />
                                         <div className="min-w-0">
-                                            <p className="truncate text-sm font-medium text-black group-hover:text-brand">
+                                            <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
                                                 {listen.track_name}
                                             </p>
                                             <p className="truncate text-xs text-ink-muted">
@@ -122,7 +122,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                     </div>
 
                                     <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted">
-                                        <span className="hidden border border-black bg-white px-2 py-0.5 font-mono text-xs text-black sm:inline">
+                                        <span className="hidden border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-ink sm:inline">
                                             {listen.source}
                                         </span>
                                         <span className="hidden font-mono tabular-nums md:inline">
@@ -150,19 +150,19 @@ export default function History({ listens, search, page, per_page, total, has_mo
                     </div>
                 )}
 
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-black sm:px-6">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-ink sm:px-6">
                     <span className="font-mono text-ink-muted tabular-nums">
                         {total > 0
                             ? `Showing ${startIndex}–${endIndex} of ${total.toLocaleString()} · Page ${page}/${totalPages}`
                             : '0 results'}
                     </span>
                     {totalPages > 1 && (
-                        <div className="inline-flex items-stretch divide-x divide-black border border-black">
+                        <div className="inline-flex items-stretch divide-x divide-rule border border-rule">
                             <button
                                 type="button"
                                 disabled={page <= 1}
                                 onClick={() => goToPage(page - 1)}
-                                className="cursor-pointer bg-white px-3.5 py-1.5 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
+                                className="cursor-pointer bg-paper px-3.5 py-1.5 text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink"
                             >
                                 ← Previous
                             </button>
@@ -170,7 +170,7 @@ export default function History({ listens, search, page, per_page, total, has_mo
                                 type="button"
                                 disabled={!has_more}
                                 onClick={() => goToPage(page + 1)}
-                                className="cursor-pointer bg-white px-3.5 py-1.5 text-black transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-black"
+                                className="cursor-pointer bg-paper px-3.5 py-1.5 text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink"
                             >
                                 Next →
                             </button>
