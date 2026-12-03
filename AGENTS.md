@@ -36,6 +36,8 @@ Rewind is a self-hosted personal music scrobbler and listening history API built
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npx vp check --fix` (the linter crashes with SIGILL on the Pi; use `npx vp fmt resources/js` there)
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Deploy on the Pi: `./deploy/deploy.sh` (release build, frontend build, migrate, restart `rewind.service` and `rewind-queue.service`). The frontend build deletes the hashed assets the running server points at, so never run `npm run build` on the Pi without restarting straight after.
+- Build speed on the Pi: release builds are incremental (`[profile.release]` in `Cargo.toml`), so a small change rebuilds in under a minute instead of four. Changing the linker, `rustflags` or a profile recompiles every dependency (10–25 minutes), so don't do it casually. Run one cargo command at a time.
 - Logs on the Pi: services run as **user** units, but Raspberry Pi OS keeps journald volatile, so `journalctl --user -u <unit>` finds nothing. Use `journalctl --user-unit <unit> -f` (e.g. `rewind`, `rewind-queue`, `rewind-backfill`). `resources/views/app.html` is read at startup, so changes to it need a `rewind.service` restart.
 
 ## Rewind Architecture & Guardrails
