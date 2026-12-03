@@ -36,6 +36,31 @@ impl Spotify {
 }
 
 #[derive(Debug, Clone, Section)]
+pub struct CoverArt {
+    #[env("COVER_ART_CONTACT")]
+    pub contact: Option<String>,
+    #[env("COVER_ART_THROTTLE", default = true)]
+    pub throttle: bool,
+}
+
+impl CoverArt {
+    /// MusicBrainz asks API clients to name themselves, ideally with a contact URL or email.
+    pub fn user_agent(&self) -> String {
+        let app = concat!("Rewind/", env!("CARGO_PKG_VERSION"));
+
+        match self
+            .contact
+            .as_deref()
+            .map(str::trim)
+            .filter(|contact| !contact.is_empty())
+        {
+            Some(contact) => format!("{app} ( {contact} )"),
+            None => app.to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Section)]
 pub struct Sentry {
     #[env("SENTRY_DSN")]
     pub dsn: Option<String>,

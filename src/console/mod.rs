@@ -1,3 +1,4 @@
+mod backfill_artwork;
 pub mod create_user;
 pub mod import_lastfm;
 pub mod import_spotify;
@@ -6,7 +7,7 @@ mod sync_spotify;
 
 use laravel::schedule::{self, Schedule};
 
-use crate::jobs::SyncAllSpotifyConnections;
+use crate::jobs::{BackfillArtwork, SyncAllSpotifyConnections};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -14,4 +15,7 @@ fn schedule(schedule: &mut Schedule) {
         .job(SyncAllSpotifyConnections)
         .every_fifteen_minutes()
         .without_overlapping();
+
+    // The scheduler runs on UTC, so this lands overnight in the Americas...
+    schedule.job(BackfillArtwork).daily_at("07:00").without_overlapping();
 }

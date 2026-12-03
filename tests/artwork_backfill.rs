@@ -1,0 +1,391 @@
+use app::jobs::BackfillArtwork;
+use app::models::{Artwork, Listen, User};
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::{cache, storage};
+
+const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F'];
+const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+async fn listen(user: &User, artist: &str, release: Option<&str>, track: &str) -> laravel::Result<Listen> {
+    create!(Listen::factory() {
+        user,
+        artist_name: artist,
+        track_name: track,
+        release_name: release,
+        source: "lastfm_import",
+    })
+    .await
+}
+
+fn release_groups(groups: &[(&str, &str, &str)]) -> serde_json::Value {
+    let groups: Vec<_> = groups
+        .iter()
+        .map(|(id, artist, title)| {
+            json!({
+                "id": id,
+                "title": title,
+                "artist-credit": [{ "name": artist, "artist": { "name": artist } }],
+            })
+        })
+        .collect();
+
+    json!({ "release-groups": groups })
+}
+
+fn itunes_albums(albums: &[(&str, &str, &str)]) -> serde_json::Value {
+    let results: Vec<_> = albums
+        .iter()
+        .map(|(artist, title, artwork_url)| {
+            json!({
+                "artistName": artist,
+                "collectionName": title,
+                "artworkUrl100": artwork_url,
+            })
+        })
+        .collect();
+
+    json!({ "resultCount": results.len(), "results": results })
+}
+
+fn artwork_path(artist: &str, release: &str, extension: &str) -> String {
+    let key = Artwork::key_for(artist, release);
+
+    format!("artwork/{}/{key}.{extension}", &key[..2])
+}
+
+async fn artwork_urls(user: &User) -> laravel::Result<Vec<(String, Option<String>)>> {
+    Ok(Listen::query()
+        .filter(Listen::user_id.eq(user.id))
+        .order_by(Listen::track_name.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|listen| (listen.track_name, listen.artwork_url))
+        .collect())
+}
+
+#[laravel::test]
+async fn backfill_caches_cover_art_archive_artwork_and_links_every_matching_listen(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    listen(&user, "Radiohead", Some("Kid A"), "1 Idioteque").await?;
+    listen(&user, "Radiohead", Some("Kid A"), "2 Optimistic").await?;
+    listen(&user, "radiohead", Some("kid a"), "3 Lowercase Scrobble").await?;
+    listen(&user, "Radiohead", None, "4 No Release").await?;
+    create!(Listen::factory() {
+        user: &user,
+        artist_name: "Radiohead",
+        track_name: "5 Already Has Art",
+        release_name: Some("Kid A"),
+        artwork_url: Some("https://i.scdn.co/image/kid-a"),
+    })
+    .await?;
+
+    let http = client::fake()
+        .with(
+            "musicbrainz.org/ws/2/release-group*",
+            release_groups(&[
+                ("mbid-mnesia", "Radiohead", "KID A MNESIA"),
+                ("mbid-tribute", "Radiohead Tribute Band", "Kid A"),
+                ("mbid-kid-a", "Radiohead", "Kid A"),
+            ]),
+        )
+        .with(
+            "coverartarchive.org/release-group/mbid-kid-a/front-500",
+            client::response().header("content-type", "image/jpeg").body(JPEG),
+        )
+        .prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    let path = artwork_path("Radiohead", "Kid A", "jpg");
+    disk.assert_contents(&path, JPEG).await;
+
+    let artwork = Artwork::query().sole().await?;
+    assert_eq!(artwork.release_key, Artwork::key_for("Radiohead", "Kid A"));
+    assert_eq!(artwork.path.as_deref(), Some(path.as_str()));
+    assert_eq!(artwork.source.as_deref(), Some("coverartarchive"));
+
+    let cached_url = storage::disk("public")?.url(&path).await?;
+    assert!(cached_url.ends_with(&path), "unexpected artwork URL: {cached_url}");
+    assert_eq!(
+        artwork_urls(&user).await?,
+        vec![
+            ("1 Idioteque".to_owned(), Some(cached_url.clone())),
+            ("2 Optimistic".to_owned(), Some(cached_url.clone())),
+            ("3 Lowercase Scrobble".to_owned(), Some(cached_url)),
+            ("4 No Release".to_owned(), None),
+            (
+                "5 Already Has Art".to_owned(),
+                Some("https://i.scdn.co/image/kid-a".to_owned())
+            ),
+        ]
+    );
+
+    // One search covers both spellings of the release, and it identifies the app to MusicBrainz.
+    http.assert_sent_count(2);
+    http.assert_sent(|request| {
+        request.url().contains("musicbrainz.org")
+            && request.url().contains("fmt=json")
+            && request
+                .header("user-agent")
+                .is_some_and(|agent| agent.starts_with("Rewind/"))
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_falls_back_to_itunes_when_the_cover_art_archive_has_no_image(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    listen(&user, "Björk", Some("Homogenic (Deluxe Edition)"), "Jóga").await?;
+    listen(&user, "Burial", Some("Untrue"), "Archangel").await?;
+
+    let http = client::fake()
+        .with(
+            "musicbrainz.org/*Homogenic*",
+            release_groups(&[("mbid-homogenic", "Björk", "Homogenic")]),
+        )
+        .with("musicbrainz.org/*Untrue*", release_groups(&[]))
+        .with("coverartarchive.org/release-group/mbid-homogenic/front-500", 404)
+        .with(
+            "itunes.apple.com/search*Homogenic*",
+            itunes_albums(&[
+                ("Björk", "Homogenic Live", "https://img.example/live/100x100bb.jpg"),
+                ("Bjork", "Homogenic", "https://img.example/homogenic/100x100bb.jpg"),
+            ]),
+        )
+        .with(
+            "itunes.apple.com/search*Untrue*",
+            itunes_albums(&[("Burial", "Untrue - EP", "https://img.example/untrue/100x100bb.jpg")]),
+        )
+        .with("img.example/homogenic/600x600bb.jpg", client::response().body(PNG))
+        .with("img.example/untrue/600x600bb.jpg", client::response().body(JPEG))
+        .prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    disk.assert_contents(&artwork_path("Björk", "Homogenic (Deluxe Edition)", "png"), PNG)
+        .await;
+    disk.assert_contents(&artwork_path("Burial", "Untrue", "jpg"), JPEG)
+        .await;
+
+    let sources: Vec<Option<String>> = Artwork::query().get().await?.into_iter().map(|a| a.source).collect();
+    assert_eq!(sources, vec![Some("itunes".to_owned()), Some("itunes".to_owned())]);
+    assert!(artwork_urls(&user).await?.iter().all(|(_, url)| url.is_some()));
+
+    // The search drops the edition qualifier, which MusicBrainz would otherwise treat as part of the title.
+    http.assert_not_sent(|request| request.url().contains("Deluxe"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_remembers_releases_without_artwork_and_rechecks_them_after_a_month(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+    listen(&user, "Bedroom Artist", Some("Unreleased Demos"), "Demo 1").await?;
+
+    let http = client::fake()
+        .with(
+            "musicbrainz.org/*",
+            release_groups(&[("mbid-other", "Bedroom Artist", "Released Demos")]),
+        )
+        .with(
+            "itunes.apple.com/*",
+            client::sequence()
+                .push(itunes_albums(&[]))
+                .push(itunes_albums(&[]))
+                .push(itunes_albums(&[(
+                    "Bedroom Artist",
+                    "Unreleased Demos",
+                    "https://img.example/demos/100x100bb.jpg",
+                )])),
+        )
+        .with("img.example/demos/600x600bb.jpg", client::response().body(JPEG))
+        .prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    let artwork = Artwork::query().sole().await?;
+    assert_eq!(artwork.path, None);
+    assert_eq!(artwork_urls(&user).await?, vec![("Demo 1".to_owned(), None)]);
+    http.assert_sent_count(2);
+
+    // A recent miss isn't looked up again...
+    app.job(BackfillArtwork).await.assert_succeeded();
+    http.assert_sent_count(2);
+
+    // ...unless asked to...
+    app.command("rewind:backfill-artwork --retry-missing")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("0 found, 1 missing, 0 failed");
+    http.assert_sent_count(4);
+
+    // ...or once the miss is a month old, by which time the release may have been added.
+    app.travel(31.days());
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    let path = artwork_path("Bedroom Artist", "Unreleased Demos", "jpg");
+    disk.assert_exists(&path).await;
+    assert_eq!(Artwork::query().sole().await?.path.as_deref(), Some(path.as_str()));
+    assert!(artwork_urls(&user).await?[0].1.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_rejects_downloads_that_are_not_images(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+    listen(&user, "Portishead", Some("Dummy"), "Roads").await?;
+
+    let _http = client::fake()
+        .with(
+            "musicbrainz.org/*",
+            release_groups(&[("mbid-dummy", "Portishead", "Dummy")]),
+        )
+        .with(
+            "coverartarchive.org/*",
+            "<html><body>Service temporarily unavailable</body></html>",
+        )
+        .with("itunes.apple.com/*", itunes_albums(&[]))
+        .prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    disk.assert_missing(&artwork_path("Portishead", "Dummy", "jpg")).await;
+    assert_eq!(Artwork::query().sole().await?.path, None);
+    assert_eq!(artwork_urls(&user).await?, vec![("Roads".to_owned(), None)]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_links_new_listens_to_cached_artwork_without_another_lookup(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+    let path = artwork_path("Boards of Canada", "Geogaddi", "jpg");
+
+    create!(Artwork {
+        release_key: Artwork::key_for("Boards of Canada", "Geogaddi"),
+        artist_name: "Boards of Canada",
+        release_name: "Geogaddi",
+        path: Some(path.as_str()),
+        source: Some("coverartarchive"),
+        checked_at: laravel::now(),
+    })
+    .await?;
+    listen(&user, "Boards of Canada", Some("Geogaddi"), "1969").await?;
+
+    let http = client::fake().prevent_stray_requests();
+
+    app.command("rewind:backfill-artwork")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("updated 1 listens");
+
+    http.assert_nothing_sent();
+    let urls = artwork_urls(&user).await?;
+    assert!(urls[0].1.as_deref().is_some_and(|url| url.ends_with(&path)));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_command_looks_up_the_most_played_releases_first_up_to_its_limit(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    listen(&user, "Autechre", Some("Amber"), "Foil").await?;
+    listen(&user, "Aphex Twin", Some("Drukqs"), "Avril 14th").await?;
+    listen(&user, "Aphex Twin", Some("Drukqs"), "Vordhosbn").await?;
+    listen(&user, "Plaid", Some("Rest Proof Clockwork"), "Dang Spot").await?;
+
+    let http = client::fake()
+        .with(
+            "musicbrainz.org/*Drukqs*",
+            release_groups(&[("mbid-drukqs", "Aphex Twin", "Drukqs")]),
+        )
+        .with(
+            "coverartarchive.org/release-group/mbid-drukqs/front-500",
+            client::response().body(JPEG),
+        )
+        .prevent_stray_requests();
+
+    app.command("rewind:backfill-artwork --limit 1 -v")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("[1/1] Aphex Twin — Drukqs: found on coverartarchive")
+        .assert_error_output_contains("Looked up 1 releases (1 found, 0 missing, 0 failed) and updated 2 listens.")
+        .assert_error_output_contains("2 releases are left for a later run.");
+
+    http.assert_sent_count(2);
+    app.assert_database_count("artworks", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_leaves_failed_lookups_unrecorded_and_stops_after_repeated_failures(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    for number in 1..=7 {
+        listen(
+            &user,
+            "Artist",
+            Some(&format!("Album {number}")),
+            &format!("Track {number}"),
+        )
+        .await?;
+    }
+
+    let http = client::fake().with("musicbrainz.org/*", 503).prevent_stray_requests();
+
+    app.job(BackfillArtwork).await.assert_failed();
+
+    // Five releases were tried five times each before giving up on the remaining two.
+    http.assert_sent_count(25);
+    app.assert_database_count("artworks", 0).await;
+    assert!(artwork_urls(&user).await?.iter().all(|(_, url)| url.is_none()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn backfill_does_nothing_while_another_backfill_is_running(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    listen(&user, "Radiohead", Some("Amnesiac"), "Pyramid Song").await?;
+
+    let http = client::fake().prevent_stray_requests();
+    let running = cache::lock("artwork-backfill", 10.minutes())?;
+    assert!(running.acquire().await?);
+
+    app.command("rewind:backfill-artwork")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("already running");
+    app.job(BackfillArtwork).await.assert_succeeded();
+
+    http.assert_nothing_sent();
+    app.assert_database_count("artworks", 0).await;
+
+    Ok(())
+}

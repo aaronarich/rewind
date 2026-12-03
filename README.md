@@ -18,6 +18,9 @@ Rewind gives you full ownership of your listening history without relying on Las
 - **Historical Import CLIs:**
   - `rewind:import-lastfm <username> <path>` bulk-imports Last.fm CSV or JSON archives (optimized for 200k+ scrobble histories using batched `ON CONFLICT DO NOTHING` inserts).
   - `rewind:import-spotify <username> <path>` imports Spotify Extended Streaming History JSON exports.
+- **Album Artwork:**
+  - `rewind:backfill-artwork` finds cover art for listens that have none (Cover Art Archive first, then iTunes), caches the images on the `public` disk under `/storage/artwork`, and is safe to stop and re-run.
+  - A nightly job keeps newly scrobbled albums filled in and retries albums with no artwork after 30 days.
 - **Public Personal Website JSON API (CORS-enabled, `Cache-Control: public, max-age=30`):**
   - `GET /api/users/{username}/now-playing`
   - `GET /api/users/{username}/recent?limit=20&page=1`
@@ -64,6 +67,7 @@ cargo run -- rewind:create-user <name> <user> <email>  # Create a user via CLI
 cargo run -- rewind:sync-spotify                   # Trigger Spotify sync from CLI
 cargo run -- rewind:import-lastfm <user> <file>    # Bulk-import Last.fm CSV/JSON archive
 cargo run -- rewind:import-spotify <user> <file>   # Import Spotify Extended History JSON
+cargo run -- rewind:backfill-artwork               # Find & cache album artwork (--limit N, --retry-missing)
 npm run types:check                                # TypeScript typecheck
 npm run check                                      # Frontend lint & format check
 npm run build                                      # Build production frontend assets
