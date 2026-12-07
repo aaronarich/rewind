@@ -30,7 +30,7 @@ export default function Album({ owner, artist, album, report }: Props) {
                 byline={
                     <>
                         by{' '}
-                        <MusicLink href={artistPage} className="text-ink underline">
+                        <MusicLink href={artistPage} className="font-medium text-ink">
                             {artist}
                         </MusicLink>
                     </>

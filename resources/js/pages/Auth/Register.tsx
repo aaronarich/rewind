@@ -1,5 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import BrandMark from '../../components/BrandMark';
+import { LINK_WASH } from '../../components/MusicLinks';
 import SectionBand from '../../components/SectionBand';
 
 export default function Register() {
@@ -11,10 +12,10 @@ export default function Register() {
                     <div className="flex min-h-12 w-full items-stretch justify-between">
                         <Link
                             href="/"
-                            className="flex items-center gap-2.5 border-r border-rule px-4 text-sm font-medium text-ink transition-colors hover:text-accent sm:px-5"
+                            className="flex items-center gap-2.5 border-r border-rule px-4 text-sm font-medium text-ink transition-colors hover:bg-brand-tint hover:text-accent sm:px-5"
                         >
                             <BrandMark size="sm" />
-                            <span className="underline decoration-1 underline-offset-4">Rewind</span>
+                            <span>Rewind</span>
                         </Link>
                         <div className="flex items-center border-l border-rule px-4 font-mono text-xs text-ink-muted sm:px-5">
                             Registration
@@ -150,7 +151,7 @@ export default function Register() {
 
                                 <div className="border-t border-rule px-6 py-3.5 text-xs text-ink-muted">
                                     Already have an account?{' '}
-                                    <Link href="/login" className="text-accent underline underline-offset-4">
+                                    <Link href="/login" className={`text-accent ${LINK_WASH}`}>
                                         Sign in
                                     </Link>
                                 </div>

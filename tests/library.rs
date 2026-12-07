@@ -132,6 +132,82 @@ async fn track_page_lists_every_play(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn library_pages_merge_case_variants_and_display_most_played_casing(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() {
+        username: "aaron",
+        public_profile: true,
+    })
+    .await?;
+
+    listen(
+        &user,
+        "Pedro the Lion",
+        "Options",
+        Some("Control"),
+        "2023-05-01T12:00:00Z",
+    )
+    .await?;
+    listen(
+        &user,
+        "Pedro the Lion",
+        "Options",
+        Some("Control"),
+        "2024-06-01T12:00:00Z",
+    )
+    .await?;
+    listen(
+        &user,
+        "Pedro The Lion",
+        "options",
+        Some("control"),
+        "2026-12-04T15:55:00Z",
+    )
+    .await?;
+
+    app.get("/user/aaron/artist?name=Pedro%20The%20Lion")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Artist")
+        .equals("artist", "Pedro the Lion")
+        .equals("report.summary.plays", 3)
+        .equals("report.summary.tracks", 1)
+        .equals("report.summary.albums", 1)
+        .has_count("report.tracks", 1)
+        .equals("report.tracks.0.plays", 3)
+        .has_count("report.albums", 1)
+        .equals("report.albums.0.artist_name", "Pedro the Lion")
+        .equals("report.albums.0.plays", 3)
+        .has_count("report.recent", 3);
+
+    app.get("/user/aaron/album?artist=pedro%20the%20lion&name=control")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Album")
+        .equals("artist", "Pedro the Lion")
+        .equals("album", "Control")
+        .equals("report.summary.plays", 3)
+        .equals("report.summary.tracks", 1)
+        .has_count("report.tracks", 1)
+        .equals("report.tracks.0.plays", 3);
+
+    app.get("/user/aaron/track?artist=PEDRO%20THE%20LION&name=OPTIONS")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Track")
+        .equals("artist", "Pedro the Lion")
+        .equals("track", "Options")
+        .equals("report.summary.plays", 3)
+        .equals("report.summary.albums", 1)
+        .has_count("report.albums", 1)
+        .equals("report.albums.0.plays", 3);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn library_pages_are_not_found_for_music_never_played(app: Application) -> laravel::Result<()> {
     library_owner().await?;
 

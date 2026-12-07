@@ -10,7 +10,7 @@ use crate::config::services::Spotify;
 const SPOTIFY_AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
-const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing";
+const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpotifyError {
@@ -20,6 +20,8 @@ pub enum SpotifyError {
     AuthRevoked,
     #[error("Spotify access token was rejected (401).")]
     Unauthorized,
+    #[error("Spotify connection is missing playlist permissions — reconnect Spotify in Rewind Settings.")]
+    InsufficientScope,
     #[error("Spotify rate limit reached (429).")]
     RateLimited {
         /// How long Spotify said to stay away, from its `Retry-After` header.
@@ -43,6 +45,59 @@ pub struct TokenResponse {
     pub access_token: String,
     pub expires_in: i64,
     pub refresh_token: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TrackSearchResponse {
+    tracks: TrackPage,
+}
+
+#[derive(Debug, Deserialize)]
+struct TrackPage {
+    #[serde(default)]
+    items: Vec<SpotifyTrack>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyExternalUrls {
+    pub spotify: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyPlaylistTracksRef {
+    #[serde(default)]
+    pub total: u64,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct SpotifyPlaylist {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub public: Option<bool>,
+    pub uri: String,
+    pub external_urls: Option<SpotifyExternalUrls>,
+    pub tracks: Option<SpotifyPlaylistTracksRef>,
+}
+
+impl SpotifyPlaylist {
+    pub fn spotify_url(&self) -> Option<&str> {
+        self.external_urls.as_ref().and_then(|urls| urls.spotify.as_deref())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct UserPlaylistsPage {
+    #[serde(default)]
+    items: Vec<SpotifyPlaylist>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AddTracksResponse {
+    #[serde(default)]
+    snapshot_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -297,6 +352,97 @@ pub async fn album_tracks(access_token: &str, album_id: &str) -> Result<Vec<Spot
     Ok(page.items)
 }
 
+pub async fn search_tracks(access_token: &str, query: &str, limit: usize) -> Result<Vec<SpotifyTrack>, SpotifyError> {
+    let limit = limit.clamp(1, 20).to_string();
+    let response = client::get(format!("{SPOTIFY_API_BASE}/search"))
+        .token(access_token)
+        .accept_json()
+        .query([("q", query), ("type", "track"), ("limit", limit.as_str())])
+        .await
+        .map_err(classify_client_error)?;
+
+    check_api_status(&response)?;
+
+    let search: TrackSearchResponse = response.json().map_err(|_| SpotifyError::Decode)?;
+
+    Ok(search.tracks.items)
+}
+
+pub async fn create_playlist(
+    access_token: &str,
+    spotify_user_id: &str,
+    name: &str,
+    description: Option<&str>,
+    public: bool,
+) -> Result<SpotifyPlaylist, SpotifyError> {
+    let encoded_user = percent_encode(spotify_user_id);
+    let body = serde_json::json!({
+        "name": name,
+        "description": description.unwrap_or(""),
+        "public": public,
+    });
+
+    let response = client::post(format!("{SPOTIFY_API_BASE}/users/{encoded_user}/playlists"))
+        .token(access_token)
+        .accept_json()
+        .json(body)
+        .await
+        .map_err(classify_client_error)?;
+
+    check_api_status(&response)?;
+
+    response.json().map_err(|_| SpotifyError::Decode)
+}
+
+pub async fn add_tracks_to_playlist(
+    access_token: &str,
+    playlist_id: &str,
+    uris: &[String],
+) -> Result<Option<String>, SpotifyError> {
+    if uris.is_empty() {
+        return Ok(None);
+    }
+
+    let encoded_id = percent_encode(playlist_id);
+    let mut last_snapshot = None;
+
+    // Spotify accepts at most 100 track URIs per request.
+    for chunk in uris.chunks(100) {
+        let response = client::post(format!("{SPOTIFY_API_BASE}/playlists/{encoded_id}/tracks"))
+            .token(access_token)
+            .accept_json()
+            .json(serde_json::json!({ "uris": chunk }))
+            .await
+            .map_err(classify_client_error)?;
+
+        check_api_status(&response)?;
+
+        if let Ok(added) = response.json::<AddTracksResponse>()
+            && !added.snapshot_id.is_empty()
+        {
+            last_snapshot = Some(added.snapshot_id);
+        }
+    }
+
+    Ok(last_snapshot)
+}
+
+pub async fn user_playlists(access_token: &str, limit: usize) -> Result<Vec<SpotifyPlaylist>, SpotifyError> {
+    let limit = limit.clamp(1, 50).to_string();
+    let response = client::get(format!("{SPOTIFY_API_BASE}/me/playlists"))
+        .token(access_token)
+        .accept_json()
+        .query([("limit", limit.as_str())])
+        .await
+        .map_err(classify_client_error)?;
+
+    check_api_status(&response)?;
+
+    let page: UserPlaylistsPage = response.json().map_err(|_| SpotifyError::Decode)?;
+
+    Ok(page.items)
+}
+
 pub async fn current_user_profile(access_token: &str) -> Result<SpotifyProfile, SpotifyError> {
     let response = client::get(format!("{SPOTIFY_API_BASE}/me"))
         .token(access_token)
@@ -387,6 +533,7 @@ fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
 
     match response.status().as_u16() {
         401 => Err(SpotifyError::Unauthorized),
+        403 => Err(SpotifyError::InsufficientScope),
         429 => Err(rate_limited(response)),
         code => Err(SpotifyError::ApiStatus(code)),
     }
@@ -397,6 +544,7 @@ fn classify_client_error(error: ClientError) -> SpotifyError {
         ClientError::Connection(_) => SpotifyError::Network,
         ClientError::Status(response) => match response.status().as_u16() {
             401 => SpotifyError::Unauthorized,
+            403 => SpotifyError::InsufficientScope,
             429 => rate_limited(&response),
             code => SpotifyError::ApiStatus(code),
         },

@@ -88,6 +88,7 @@ pub async fn callback(
             access_token: tokens.access_token,
             refresh_token,
             expires_at,
+            scopes: tokens.scope,
             last_error: None::<String>,
             needs_reauth: false,
             ..

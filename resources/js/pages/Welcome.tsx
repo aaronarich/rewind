@@ -70,7 +70,7 @@ export default function Welcome({ allow_registration, sample_track, recent_track
                         <div className="flex min-w-0 items-stretch divide-x divide-rule">
                             <div className="flex shrink-0 items-center gap-2.5 px-4 text-sm font-medium text-ink sm:px-5">
                                 <BrandMark size="sm" />
-                                <span className="underline decoration-1 underline-offset-4">Rewind</span>
+                                <span>Rewind</span>
                             </div>
                             <div className="hidden items-center px-5 text-sm text-ink sm:flex">
                                 A self-hosted music scrobbler &amp; listening history API.
@@ -138,7 +138,7 @@ export default function Welcome({ allow_registration, sample_track, recent_track
                     </SectionBand>
 
                     <SectionBand label="Features" last fill={false}>
-                        <div className="grid grow divide-y divide-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                        <div className="grid grow grid-cols-1 divide-y divide-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                             <div className="p-6">
                                 <p className="font-mono text-xs text-accent">01</p>
                                 <h2 className="mt-2 text-base font-medium text-ink">ListenBrainz API</h2>
@@ -175,7 +175,7 @@ export default function Welcome({ allow_registration, sample_track, recent_track
                             href="/login"
                             className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-accent"
                         >
-                            → <span className="ml-1.5 underline decoration-1 underline-offset-4">Sign in</span>
+                            → Sign in
                         </Link>
                         <div className="flex items-center px-4 py-3 font-mono">Rewind</div>
                     </div>

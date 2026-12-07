@@ -11,6 +11,7 @@ struct SpotifyStatusProps {
     configured: bool,
     connected: bool,
     needs_reauth: bool,
+    playlist_scopes: bool,
     display_name: Option<String>,
     last_synced_at: Option<laravel::time::Timestamp>,
     last_error: Option<String>,
@@ -19,6 +20,7 @@ struct SpotifyStatusProps {
 #[derive(Serialize)]
 struct EndpointUrlsProps {
     listenbrainz_base: String,
+    mcp_endpoint: String,
     public_recent: String,
     public_now_playing: String,
     public_stats: String,
@@ -38,6 +40,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, spotify_config: Sect
         configured: spotify_config.is_configured(),
         connected: connection.is_some(),
         needs_reauth: connection.as_ref().is_some_and(|c| c.needs_reauth),
+        playlist_scopes: connection.as_ref().is_some_and(SpotifyConnection::has_playlist_scopes),
         display_name: connection.as_ref().and_then(|c| c.display_name.clone()),
         last_synced_at: connection.as_ref().and_then(|c| c.last_synced_at),
         last_error: connection.and_then(|c| c.last_error),
@@ -47,6 +50,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, spotify_config: Sect
     let username = &user.username;
     let endpoints = EndpointUrlsProps {
         listenbrainz_base: base.clone(),
+        mcp_endpoint: format!("{base}/mcp"),
         public_now_playing: format!("{base}/api/users/{username}/now-playing"),
         public_recent: format!("{base}/api/users/{username}/recent"),
         public_stats: format!("{base}/api/users/{username}/stats?range=30d"),

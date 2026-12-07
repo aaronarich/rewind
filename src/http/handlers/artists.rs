@@ -22,11 +22,13 @@ pub async fn show(
         laravel::abort!(404);
     };
 
+    let artist = report.artist_name.clone();
+
     Ok(inertia::render(
         "Artist",
         props! {
             owner => json!({ "username": owner.username, "name": owner.name }),
-            artist => query.name,
+            artist,
             report,
         },
     ))

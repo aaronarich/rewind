@@ -14,8 +14,8 @@ export function trackHref(username: string, artist: string, track: string): stri
     return `/user/${username}/track?artist=${encodeURIComponent(artist)}&name=${encodeURIComponent(track)}`;
 }
 
-const LINK =
-    'decoration-1 underline-offset-4 hover:text-accent hover:underline focus-visible:text-accent focus-visible:underline focus-visible:outline-none';
+export const LINK_WASH =
+    'box-decoration-clone -mx-1 px-1 py-0.5 transition-colors hover:bg-brand-soft hover:text-accent focus-visible:bg-brand-soft focus-visible:text-accent focus-visible:outline-none';
 
 export function MusicLink({
     href,
@@ -27,7 +27,7 @@ export function MusicLink({
     className?: string;
 }) {
     return (
-        <Link href={href} className={`${LINK} ${className}`}>
+        <Link href={href} className={`${LINK_WASH} ${className}`}>
             {children}
         </Link>
     );
@@ -47,7 +47,7 @@ export function TrackLine({
 }) {
     return (
         <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
+            <p className="truncate text-sm font-medium text-ink">
                 <MusicLink href={trackHref(username, artist, track)}>{track}</MusicLink>
             </p>
             <p className="truncate text-xs text-ink-muted">

@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { LibraryOwner, PlaySummary, SharedUser, TrackPlays, YearPlays } from '../types/rewind';
 import { formatDate, formatDurationMs, formatPlays } from '../types/rewind';
-import { MusicLink, albumHref, trackHref } from './MusicLinks';
+import { LINK_WASH, MusicLink, albumHref, trackHref } from './MusicLinks';
 import SectionBand from './SectionBand';
 import TrackArtwork from './TrackArtwork';
 
@@ -20,10 +20,7 @@ export function Breadcrumbs({ owner, trail }: { owner: LibraryOwner; trail: Crum
         <nav aria-label="Breadcrumb" className="border-b border-rule bg-paper px-4 py-3 text-sm text-ink sm:px-5">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
-                    <Link
-                        href={home}
-                        className="font-mono text-xs text-accent underline decoration-1 underline-offset-4"
-                    >
+                    <Link href={home} className={`font-mono text-xs text-accent ${LINK_WASH}`}>
                         @{owner.username}
                     </Link>
                 </li>
@@ -33,10 +30,7 @@ export function Breadcrumbs({ owner, trail }: { owner: LibraryOwner; trail: Crum
                             →
                         </span>
                         {crumb.href ? (
-                            <Link
-                                href={crumb.href}
-                                className="truncate underline decoration-1 underline-offset-4 hover:text-accent"
-                            >
+                            <Link href={crumb.href} className={`truncate font-medium text-ink ${LINK_WASH}`}>
                                 {crumb.label}
                             </Link>
                         ) : (

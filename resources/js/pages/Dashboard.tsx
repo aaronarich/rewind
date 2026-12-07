@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import ListeningReport from '../components/ListeningReport';
+import { LINK_WASH } from '../components/MusicLinks';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem, ListeningStats, NowPlayingItem, SharedUser } from '../types/rewind';
 import { formatRelativeTime } from '../types/rewind';
@@ -42,8 +43,8 @@ export default function Dashboard({
                 stats={stats}
                 recent={recent}
                 recentAction={
-                    <Link href="/history" className="text-sm text-ink transition-colors hover:text-accent">
-                        → <span className="underline decoration-1 underline-offset-4">Full history</span>
+                    <Link href="/history" className={`text-sm font-medium text-ink ${LINK_WASH}`}>
+                        → Full history
                     </Link>
                 }
                 emptyRecent={
@@ -51,7 +52,7 @@ export default function Dashboard({
                         <p className="text-sm font-medium text-ink">Your listening log is empty.</p>
                         <p className="mt-1.5 text-xs text-ink-muted">
                             Head to{' '}
-                            <Link href="/settings" className="text-accent underline underline-offset-4">
+                            <Link href="/settings" className={`text-accent ${LINK_WASH}`}>
                                 Settings
                             </Link>{' '}
                             to create an API token or connect Spotify.

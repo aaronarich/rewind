@@ -58,8 +58,15 @@ pub struct PlayedListen {
     pub played_at: Timestamp,
 }
 
+#[derive(db::FromRow)]
+struct NameRow {
+    name: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ArtistReport {
+    #[serde(skip)]
+    pub artist_name: String,
     pub summary: PlaySummary,
     pub tracks: Vec<TrackPlays>,
     pub albums: Vec<AlbumPlays>,
@@ -69,6 +76,10 @@ pub struct ArtistReport {
 
 #[derive(Debug, Serialize)]
 pub struct AlbumReport {
+    #[serde(skip)]
+    pub artist_name: String,
+    #[serde(skip)]
+    pub release_name: String,
     pub summary: PlaySummary,
     pub tracks: Vec<TrackPlays>,
     pub years: Vec<YearPlays>,
@@ -77,6 +88,10 @@ pub struct AlbumReport {
 
 #[derive(Debug, Serialize)]
 pub struct TrackReport {
+    #[serde(skip)]
+    pub artist_name: String,
+    #[serde(skip)]
+    pub track_name: String,
     pub summary: PlaySummary,
     pub albums: Vec<AlbumPlays>,
     pub years: Vec<YearPlays>,
@@ -87,15 +102,15 @@ pub struct TrackReport {
 pub async fn artist_report(user_id: i64, artist: &str) -> laravel::Result<Option<ArtistReport>> {
     let summary = db::query!(
         "SELECT COUNT(*) AS plays,
-                COUNT(DISTINCT track_name) AS tracks,
-                COUNT(DISTINCT NULLIF(release_name, '')) AS albums,
+                COUNT(DISTINCT track_name COLLATE NOCASE) AS tracks,
+                COUNT(DISTINCT NULLIF(release_name, '') COLLATE NOCASE) AS albums,
                 COALESCE(SUM(duration_ms), 0) AS listening_ms,
                 NULL AS duration_ms,
                 NULL AS artwork_url,
                 MIN(played_at) AS first_played_at,
                 MAX(played_at) AS last_played_at
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist}"
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id} AND artist_name = {artist} COLLATE NOCASE"
     )
     .select_one_as::<PlaySummary>()
     .await?;
@@ -103,25 +118,37 @@ pub async fn artist_report(user_id: i64, artist: &str) -> laravel::Result<Option
         return Ok(None);
     };
 
+    let artist_name = db::query!(
+        "SELECT artist_name AS name
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id} AND artist_name = {artist} COLLATE NOCASE
+         GROUP BY +artist_name
+         ORDER BY COUNT(*) DESC, MAX(played_at) DESC
+         LIMIT 1"
+    )
+    .select_one_as::<NameRow>()
+    .await?
+    .map_or_else(|| artist.to_owned(), |row| row.name);
+
     let tracks = db::query!(
         "SELECT track_name, MAX(release_name) AS release_name, MAX(artwork_url) AS artwork_url,
                 MAX(duration_ms) AS duration_ms, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist}
-         GROUP BY track_name
-         ORDER BY plays DESC, track_name ASC
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id} AND artist_name = {artist} COLLATE NOCASE
+         GROUP BY track_name COLLATE NOCASE
+         ORDER BY plays DESC, track_name COLLATE NOCASE ASC
          LIMIT {TRACK_LIMIT}"
     )
     .select_as::<TrackPlays>()
     .await?;
 
     let albums = db::query!(
-        "SELECT artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist}
+        "SELECT {artist_name} AS artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id} AND artist_name = {artist} COLLATE NOCASE
            AND release_name IS NOT NULL AND release_name != ''
-         GROUP BY release_name
-         ORDER BY plays DESC, release_name ASC
+         GROUP BY release_name COLLATE NOCASE
+         ORDER BY plays DESC, release_name COLLATE NOCASE ASC
          LIMIT {ALBUM_LIMIT}"
     )
     .select_as::<AlbumPlays>()
@@ -129,8 +156,8 @@ pub async fn artist_report(user_id: i64, artist: &str) -> laravel::Result<Option
 
     let years = db::query!(
         "SELECT substr(played_at, 1, 4) AS year, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist}
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id} AND artist_name = {artist} COLLATE NOCASE
          GROUP BY year
          ORDER BY year ASC"
     )
@@ -139,8 +166,8 @@ pub async fn artist_report(user_id: i64, artist: &str) -> laravel::Result<Option
 
     let recent = db::query!(
         "SELECT id, artist_name, track_name, release_name, duration_ms, source, artwork_url, played_at
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist}
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id} AND artist_name = {artist} COLLATE NOCASE
          ORDER BY played_at DESC, id DESC
          LIMIT {RECENT_LIMIT}"
     )
@@ -148,6 +175,7 @@ pub async fn artist_report(user_id: i64, artist: &str) -> laravel::Result<Option
     .await?;
 
     Ok(Some(ArtistReport {
+        artist_name,
         summary,
         tracks,
         albums,
@@ -160,15 +188,17 @@ pub async fn artist_report(user_id: i64, artist: &str) -> laravel::Result<Option
 pub async fn album_report(user_id: i64, artist: &str, release: &str) -> laravel::Result<Option<AlbumReport>> {
     let summary = db::query!(
         "SELECT COUNT(*) AS plays,
-                COUNT(DISTINCT track_name) AS tracks,
+                COUNT(DISTINCT track_name COLLATE NOCASE) AS tracks,
                 1 AS albums,
                 COALESCE(SUM(duration_ms), 0) AS listening_ms,
                 NULL AS duration_ms,
                 MAX(artwork_url) AS artwork_url,
                 MIN(played_at) AS first_played_at,
                 MAX(played_at) AS last_played_at
-         FROM listens INDEXED BY listens_user_id_artist_name_release_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND release_name = {release}"
+         FROM listens INDEXED BY listens_user_id_artist_release_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND release_name = {release} COLLATE NOCASE"
     )
     .select_one_as::<PlaySummary>()
     .await?;
@@ -176,13 +206,43 @@ pub async fn album_report(user_id: i64, artist: &str, release: &str) -> laravel:
         return Ok(None);
     };
 
+    let artist_name = db::query!(
+        "SELECT artist_name AS name
+         FROM listens INDEXED BY listens_user_id_artist_release_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND release_name = {release} COLLATE NOCASE
+         GROUP BY +artist_name
+         ORDER BY COUNT(*) DESC, MAX(played_at) DESC
+         LIMIT 1"
+    )
+    .select_one_as::<NameRow>()
+    .await?
+    .map_or_else(|| artist.to_owned(), |row| row.name);
+
+    let release_name = db::query!(
+        "SELECT release_name AS name
+         FROM listens INDEXED BY listens_user_id_artist_release_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND release_name = {release} COLLATE NOCASE
+         GROUP BY +release_name
+         ORDER BY COUNT(*) DESC, MAX(played_at) DESC
+         LIMIT 1"
+    )
+    .select_one_as::<NameRow>()
+    .await?
+    .map_or_else(|| release.to_owned(), |row| row.name);
+
     let tracks = db::query!(
         "SELECT track_name, MAX(release_name) AS release_name, MAX(artwork_url) AS artwork_url,
                 MAX(duration_ms) AS duration_ms, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_release_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND release_name = {release}
-         GROUP BY track_name
-         ORDER BY plays DESC, track_name ASC
+         FROM listens INDEXED BY listens_user_id_artist_release_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND release_name = {release} COLLATE NOCASE
+         GROUP BY track_name COLLATE NOCASE
+         ORDER BY plays DESC, track_name COLLATE NOCASE ASC
          LIMIT {TRACK_LIMIT}"
     )
     .select_as::<TrackPlays>()
@@ -190,8 +250,10 @@ pub async fn album_report(user_id: i64, artist: &str, release: &str) -> laravel:
 
     let years = db::query!(
         "SELECT substr(played_at, 1, 4) AS year, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_release_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND release_name = {release}
+         FROM listens INDEXED BY listens_user_id_artist_release_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND release_name = {release} COLLATE NOCASE
          GROUP BY year
          ORDER BY year ASC"
     )
@@ -200,8 +262,10 @@ pub async fn album_report(user_id: i64, artist: &str, release: &str) -> laravel:
 
     let recent = db::query!(
         "SELECT id, artist_name, track_name, release_name, duration_ms, source, artwork_url, played_at
-         FROM listens INDEXED BY listens_user_id_artist_name_release_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND release_name = {release}
+         FROM listens INDEXED BY listens_user_id_artist_release_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND release_name = {release} COLLATE NOCASE
          ORDER BY played_at DESC, id DESC
          LIMIT {RECENT_LIMIT}"
     )
@@ -209,6 +273,8 @@ pub async fn album_report(user_id: i64, artist: &str, release: &str) -> laravel:
     .await?;
 
     Ok(Some(AlbumReport {
+        artist_name,
+        release_name,
         summary,
         tracks,
         years,
@@ -221,14 +287,16 @@ pub async fn track_report(user_id: i64, artist: &str, track: &str) -> laravel::R
     let summary = db::query!(
         "SELECT COUNT(*) AS plays,
                 1 AS tracks,
-                COUNT(DISTINCT NULLIF(release_name, '')) AS albums,
+                COUNT(DISTINCT NULLIF(release_name, '') COLLATE NOCASE) AS albums,
                 COALESCE(SUM(duration_ms), 0) AS listening_ms,
                 MAX(duration_ms) AS duration_ms,
                 MAX(artwork_url) AS artwork_url,
                 MIN(played_at) AS first_played_at,
                 MAX(played_at) AS last_played_at
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND track_name = {track}"
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND track_name = {track} COLLATE NOCASE"
     )
     .select_one_as::<PlaySummary>()
     .await?;
@@ -236,13 +304,43 @@ pub async fn track_report(user_id: i64, artist: &str, track: &str) -> laravel::R
         return Ok(None);
     };
 
+    let artist_name = db::query!(
+        "SELECT artist_name AS name
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND track_name = {track} COLLATE NOCASE
+         GROUP BY +artist_name
+         ORDER BY COUNT(*) DESC, MAX(played_at) DESC
+         LIMIT 1"
+    )
+    .select_one_as::<NameRow>()
+    .await?
+    .map_or_else(|| artist.to_owned(), |row| row.name);
+
+    let track_name = db::query!(
+        "SELECT track_name AS name
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND track_name = {track} COLLATE NOCASE
+         GROUP BY +track_name
+         ORDER BY COUNT(*) DESC, MAX(played_at) DESC
+         LIMIT 1"
+    )
+    .select_one_as::<NameRow>()
+    .await?
+    .map_or_else(|| track.to_owned(), |row| row.name);
+
     let albums = db::query!(
-        "SELECT artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND track_name = {track}
+        "SELECT {artist_name} AS artist_name, release_name, MAX(artwork_url) AS artwork_url, COUNT(*) AS plays
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND track_name = {track} COLLATE NOCASE
            AND release_name IS NOT NULL AND release_name != ''
-         GROUP BY release_name
-         ORDER BY plays DESC, release_name ASC
+         GROUP BY release_name COLLATE NOCASE
+         ORDER BY plays DESC, release_name COLLATE NOCASE ASC
          LIMIT {ALBUM_LIMIT}"
     )
     .select_as::<AlbumPlays>()
@@ -250,8 +348,10 @@ pub async fn track_report(user_id: i64, artist: &str, track: &str) -> laravel::R
 
     let years = db::query!(
         "SELECT substr(played_at, 1, 4) AS year, COUNT(*) AS plays
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND track_name = {track}
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND track_name = {track} COLLATE NOCASE
          GROUP BY year
          ORDER BY year ASC"
     )
@@ -260,8 +360,10 @@ pub async fn track_report(user_id: i64, artist: &str, track: &str) -> laravel::R
 
     let recent = db::query!(
         "SELECT id, artist_name, track_name, release_name, duration_ms, source, artwork_url, played_at
-         FROM listens INDEXED BY listens_user_id_artist_name_track_name_index
-         WHERE user_id = {user_id} AND artist_name = {artist} AND track_name = {track}
+         FROM listens INDEXED BY listens_user_id_artist_track_nocase_index
+         WHERE user_id = {user_id}
+           AND artist_name = {artist} COLLATE NOCASE
+           AND track_name = {track} COLLATE NOCASE
          ORDER BY played_at DESC, id DESC
          LIMIT {TRACK_HISTORY_LIMIT}"
     )
@@ -269,6 +371,8 @@ pub async fn track_report(user_id: i64, artist: &str, track: &str) -> laravel::R
     .await?;
 
     Ok(Some(TrackReport {
+        artist_name,
+        track_name,
         summary,
         albums,
         years,

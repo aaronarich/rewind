@@ -18,6 +18,7 @@ pub struct SpotifyConnection {
     pub last_cursor_ms: Option<i64>,
     pub last_synced_at: Option<Timestamp>,
     pub last_error: Option<String>,
+    pub scopes: Option<String>,
     #[default]
     pub needs_reauth: bool,
     pub created_at: Timestamp,
@@ -25,4 +26,16 @@ pub struct SpotifyConnection {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+impl SpotifyConnection {
+    pub fn has_scope(&self, scope: &str) -> bool {
+        self.scopes
+            .as_deref()
+            .is_some_and(|scopes| scopes.split_whitespace().any(|s| s == scope))
+    }
+
+    pub fn has_playlist_scopes(&self) -> bool {
+        self.has_scope("playlist-modify-private") && self.has_scope("playlist-modify-public")
+    }
 }

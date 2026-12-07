@@ -31,7 +31,7 @@ export default function Track({ owner, artist, track, report }: Props) {
                 byline={
                     <>
                         by{' '}
-                        <MusicLink href={artistPage} className="text-ink underline">
+                        <MusicLink href={artistPage} className="font-medium text-ink">
                             {artist}
                         </MusicLink>
                         {report.albums.length > 0 && ' · on '}
@@ -40,7 +40,7 @@ export default function Track({ owner, artist, track, report }: Props) {
                                 {index > 0 && ', '}
                                 <MusicLink
                                     href={albumHref(owner.username, artist, album.release_name)}
-                                    className="text-ink underline"
+                                    className="font-medium text-ink"
                                 >
                                     {album.release_name}
                                 </MusicLink>

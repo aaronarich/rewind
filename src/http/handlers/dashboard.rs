@@ -5,6 +5,9 @@ use laravel::prelude::*;
 use crate::actions::stats::{StatsRange, compute_stats_cached};
 use crate::models::{Listen, NowPlaying, SpotifyConnection, User};
 
+const TOP_CHART_SIZE: i64 = 10;
+const TOP_ALBUMS_SIZE: usize = 8;
+
 #[laravel::query]
 pub struct DashboardQuery {
     pub range: Option<String>,
@@ -18,7 +21,8 @@ pub async fn show(
     let range = StatsRange::parse(query.range.as_deref());
 
     let now_playing = NowPlaying::active_for(user.id).await?;
-    let stats = compute_stats_cached(user.id, range, 8).await?;
+    let mut stats = compute_stats_cached(user.id, range, TOP_CHART_SIZE).await?;
+    stats.top_albums.truncate(TOP_ALBUMS_SIZE);
     let recent = Listen::query()
         .filter(Listen::user_id.eq(user.id))
         .order_by(Listen::played_at.desc())

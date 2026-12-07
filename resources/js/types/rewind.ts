@@ -71,6 +71,7 @@ export interface SpotifyStatus {
     configured: boolean;
     connected: boolean;
     needs_reauth: boolean;
+    playlist_scopes: boolean;
     display_name: string | null;
     last_synced_at: string | null;
     last_error: string | null;
@@ -78,6 +79,7 @@ export interface SpotifyStatus {
 
 export interface EndpointUrls {
     listenbrainz_base: string;
+    mcp_endpoint: string;
     public_recent: string;
     public_now_playing: string;
     public_stats: string;

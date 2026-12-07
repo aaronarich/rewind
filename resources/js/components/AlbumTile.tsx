@@ -78,7 +78,7 @@ function AlbumTile({ album, username, rank }: { album: RankedAlbum; username: st
                 <p className="mt-1 line-clamp-2 text-sm leading-snug font-medium sm:text-base">
                     <MusicLink
                         href={albumHref(username, album.artist_name, album.release_name)}
-                        className="pointer-events-auto hover:text-white! focus-visible:text-white!"
+                        className="pointer-events-auto hover:bg-brand! hover:text-white! focus-visible:bg-brand! focus-visible:text-white!"
                     >
                         {album.release_name}
                     </MusicLink>
@@ -86,7 +86,7 @@ function AlbumTile({ album, username, rank }: { album: RankedAlbum; username: st
                 <p className="mt-0.5 truncate text-xs text-white/85 sm:text-sm">
                     <MusicLink
                         href={artistHref(username, album.artist_name)}
-                        className="pointer-events-auto hover:text-white! focus-visible:text-white!"
+                        className="pointer-events-auto hover:bg-brand! hover:text-white! focus-visible:bg-brand! focus-visible:text-white!"
                     >
                         {album.artist_name}
                     </MusicLink>

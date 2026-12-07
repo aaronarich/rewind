@@ -76,19 +76,19 @@ export default function ListeningReport({
         <>
             {/* Sub-header context & range bar */}
             <div className="flex flex-wrap items-stretch justify-between border-b border-rule bg-paper">
-                <div className="flex items-center px-4 py-3 text-sm text-ink sm:px-5">{intro}</div>
+                <div className="flex items-center px-5 py-3 text-sm text-ink sm:px-6">{intro}</div>
 
                 <div
                     role="group"
                     aria-label="Time range"
-                    className="flex w-full items-stretch divide-x divide-rule border-t border-rule sm:w-auto sm:border-t-0 sm:border-l"
+                    className="grid w-full grid-cols-4 items-stretch border-t border-rule sm:flex sm:w-auto sm:border-t-0 sm:border-l"
                 >
                     {RANGES.map((item) => (
                         <button
                             key={item.value}
                             type="button"
                             onClick={() => selectRange(item.value)}
-                            className={`grow cursor-pointer px-4 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:w-14 sm:grow-0 sm:px-0 ${
+                            className={`cursor-pointer border-l border-rule first:border-l-0 px-4 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:w-14 sm:flex-none sm:px-0 ${
                                 range === item.value
                                     ? 'bg-brand font-medium text-white'
                                     : 'bg-paper text-ink hover:bg-brand-tint hover:text-accent'
@@ -102,7 +102,7 @@ export default function ListeningReport({
 
             {/* Band 1: Metrics & Now Playing frame */}
             <SectionBand label="Overview">
-                <div className={`grid grow ${now_playing ? 'lg:grid-cols-12' : 'grid-cols-1'}`}>
+                <div className={`grid grow grid-cols-1 ${now_playing ? 'lg:grid-cols-12' : ''}`}>
                     <div
                         className={`${
                             now_playing ? 'lg:col-span-8 lg:border-r lg:border-rule' : ''
@@ -135,7 +135,7 @@ export default function ListeningReport({
                     </div>
 
                     {now_playing && (
-                        <div className="flex flex-col border-t border-rule bg-paper lg:col-span-4 lg:border-t-0">
+                        <div className="flex min-w-0 flex-col border-t border-rule bg-paper lg:col-span-4 lg:border-t-0">
                             <div className="flex items-center justify-between border-b border-rule bg-brand px-4 py-2 text-white">
                                 <div className="flex items-center gap-2">
                                     <span aria-hidden="true" className="inline-flex h-3 items-end gap-0.5">
@@ -196,7 +196,7 @@ export default function ListeningReport({
 
             {/* Band 2: Top Artists & Top Tracks */}
             <SectionBand label="Top charts">
-                <div className="grid grow divide-y divide-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+                <div className="grid grow grid-cols-1 divide-y divide-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
                     <div className="min-w-0 p-5 sm:p-6">
                         <div className="flex items-baseline justify-between border-b border-rule pb-3">
                             <h2 className="text-base font-medium text-ink">Top artists</h2>
@@ -209,7 +209,7 @@ export default function ListeningReport({
                                 {stats.top_artists.map((artist, index) => (
                                     <li key={artist.artist_name} className="group space-y-1.5">
                                         <div className="flex items-baseline justify-between gap-3 text-sm">
-                                            <span className="truncate text-ink transition-colors group-hover:text-accent">
+                                            <span className="truncate text-ink">
                                                 <span className="mr-2.5 font-mono text-xs text-ink-subtle group-hover:text-accent">
                                                     {String(index + 1).padStart(2, '0')}
                                                 </span>
@@ -257,7 +257,7 @@ export default function ListeningReport({
                                                 {String(index + 1).padStart(2, '0')}
                                             </span>
                                             <div className="min-w-0">
-                                                <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
+                                                <p className="truncate text-sm font-medium text-ink">
                                                     <MusicLink
                                                         href={trackHref(username, track.artist_name, track.track_name)}
                                                     >

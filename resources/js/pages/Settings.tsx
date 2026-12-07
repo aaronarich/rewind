@@ -56,12 +56,33 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
         router.patch('/settings/visibility', { public_profile: !public_profile }, { preserveScroll: true });
     }
 
+    const claudeCodeCommand = `claude mcp add --transport http rewind ${endpoints.mcp_endpoint} --header "Authorization: Bearer <YOUR_API_TOKEN>"`;
+    const mcpClientConfig = JSON.stringify(
+        {
+            mcpServers: {
+                rewind: {
+                    command: 'npx',
+                    args: [
+                        '-y',
+                        'mcp-remote',
+                        endpoints.mcp_endpoint,
+                        '--header',
+                        'Authorization: Bearer <YOUR_API_TOKEN>',
+                    ],
+                },
+            },
+        },
+        null,
+        2,
+    );
+
     return (
         <AppLayout>
             <Head title="Settings — Rewind" />
 
             <div className="border-b border-rule bg-paper px-4 py-3 text-sm text-ink sm:px-5">
-                Connections &amp; API settings — Manage scrobbler tokens, Spotify polling, and public website endpoints.
+                Connections &amp; API settings — Manage API tokens, Spotify sync, Claude MCP access, and public website
+                endpoints.
             </div>
 
             {newToken && (
@@ -89,8 +110,8 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
 
             {/* Band 1: API Tokens */}
             <SectionBand label="Tokens">
-                <div className="grid grow divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                    <div className="p-5 sm:p-6 lg:col-span-4">
+                <div className="grid grow grid-cols-1 divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+                    <div className="min-w-0 p-5 sm:p-6 lg:col-span-4">
                         <p className="font-mono text-xs text-accent">01</p>
                         <h2 className="mt-2 text-base font-medium text-ink">Scrobbler API tokens</h2>
                         <p className="mt-2 text-sm leading-6 text-ink-muted">
@@ -103,7 +124,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                         </p>
                     </div>
 
-                    <div className="p-5 sm:p-6 lg:col-span-8">
+                    <div className="min-w-0 p-5 sm:p-6 lg:col-span-8">
                         <Form action="/settings/tokens" method="post" resetOnSuccess className="w-full">
                             {({ errors, processing }) => (
                                 <div>
@@ -160,8 +181,8 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
 
             {/* Band 2: Spotify */}
             <SectionBand label="Spotify">
-                <div className="grid grow divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                    <div className="p-5 sm:p-6 lg:col-span-4">
+                <div className="grid grow grid-cols-1 divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+                    <div className="min-w-0 p-5 sm:p-6 lg:col-span-4">
                         <p className="font-mono text-xs text-accent">02</p>
                         <h2 className="mt-2 text-base font-medium text-ink">Spotify scheduled sync</h2>
                         <p className="mt-2 text-sm leading-6 text-ink-muted">
@@ -170,7 +191,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                         </p>
                     </div>
 
-                    <div className="flex flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-8">
+                    <div className="flex min-w-0 flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-8">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <span className="font-mono text-xs text-ink-muted uppercase">
                                 Status:{' '}
@@ -241,6 +262,20 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                             : 'Pending first sync'}
                                     </p>
                                 </div>
+                                {!spotify.needs_reauth && !spotify.playlist_scopes && (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-brand-tint p-3.5 sm:col-span-2">
+                                        <p className="text-xs text-ink">
+                                            Reconnect Spotify to grant playlist permissions so Claude can create
+                                            playlists from your history.
+                                        </p>
+                                        <a
+                                            href="/connections/spotify/redirect"
+                                            className="shrink-0 border border-rule bg-brand px-3 py-1.5 font-mono text-xs font-medium text-white transition-colors hover:bg-brand-hover"
+                                        >
+                                            Reconnect for playlists
+                                        </a>
+                                    </div>
+                                )}
                                 {spotify.last_error && (
                                     <div className="border-t border-rule p-3.5 text-red-600 sm:col-span-2">
                                         Last error: {spotify.last_error}
@@ -253,9 +288,9 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
             </SectionBand>
 
             {/* Band 3: Public Website API */}
-            <SectionBand label="Public API" last>
-                <div className="grid grow divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                    <div className="p-5 sm:p-6 lg:col-span-4">
+            <SectionBand label="Public API">
+                <div className="grid grow grid-cols-1 divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+                    <div className="min-w-0 p-5 sm:p-6 lg:col-span-4">
                         <p className="font-mono text-xs text-accent">03</p>
                         <h2 className="mt-2 text-base font-medium text-ink">Public personal website API</h2>
                         <p className="mt-2 text-sm leading-6 text-ink-muted">
@@ -265,7 +300,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                         </p>
                     </div>
 
-                    <div className="p-5 sm:p-6 lg:col-span-8">
+                    <div className="min-w-0 p-5 sm:p-6 lg:col-span-8">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <span className="font-mono text-xs text-ink-muted uppercase">
                                 Visibility:{' '}
@@ -317,6 +352,78 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                 ))}
                             </div>
                         )}
+                    </div>
+                </div>
+            </SectionBand>
+
+            {/* Band 4: Claude / MCP Server */}
+            <SectionBand label="MCP" last>
+                <div className="grid grow grid-cols-1 divide-y divide-rule lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+                    <div className="min-w-0 p-5 sm:p-6 lg:col-span-4">
+                        <p className="font-mono text-xs text-accent">04</p>
+                        <h2 className="mt-2 text-base font-medium text-ink">Claude / MCP server</h2>
+                        <p className="mt-2 text-sm leading-6 text-ink-muted">
+                            Connect Claude Code, Claude Desktop, or any Streamable HTTP MCP client using an API token
+                            from section 01. Ask Claude about your listening history across years and months, or have it
+                            create Spotify playlists directly in your account.
+                        </p>
+                    </div>
+
+                    <div className="min-w-0 space-y-5 p-5 sm:p-6 lg:col-span-8">
+                        <div className="flex items-stretch justify-between border border-rule bg-paper">
+                            <div className="flex min-w-0 grow items-center gap-3 px-4 py-3">
+                                <span className="shrink-0 bg-brand px-2 py-0.5 font-mono text-xs font-medium text-white">
+                                    POST
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-xs font-medium text-ink">MCP Streamable HTTP endpoint</p>
+                                    <code className="block truncate font-mono text-xs text-ink-muted">
+                                        {endpoints.mcp_endpoint}
+                                    </code>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => copyText('mcp-url', endpoints.mcp_endpoint)}
+                                className="cursor-pointer shrink-0 border-l border-rule bg-paper px-4 py-3 font-mono text-xs text-ink transition-colors hover:bg-brand hover:text-white"
+                            >
+                                {copiedKey === 'mcp-url' ? 'Copied' : 'Copy'}
+                            </button>
+                        </div>
+
+                        <div className="min-w-0 border border-rule bg-surface">
+                            <div className="flex items-center justify-between border-b border-rule px-4 py-2.5">
+                                <span className="font-mono text-xs text-ink-muted uppercase">Claude Code CLI</span>
+                                <button
+                                    type="button"
+                                    onClick={() => copyText('mcp-cli', claudeCodeCommand)}
+                                    className="cursor-pointer border border-rule bg-paper px-3 py-1 font-mono text-xs text-ink transition-colors hover:bg-brand hover:text-white"
+                                >
+                                    {copiedKey === 'mcp-cli' ? 'Copied' : 'Copy'}
+                                </button>
+                            </div>
+                            <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-ink">
+                                {claudeCodeCommand}
+                            </pre>
+                        </div>
+
+                        <div className="min-w-0 border border-rule bg-surface">
+                            <div className="flex items-center justify-between border-b border-rule px-4 py-2.5">
+                                <span className="font-mono text-xs text-ink-muted uppercase">
+                                    Claude Desktop (claude_desktop_config.json)
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => copyText('mcp-desktop', mcpClientConfig)}
+                                    className="cursor-pointer border border-rule bg-paper px-3 py-1 font-mono text-xs text-ink transition-colors hover:bg-brand hover:text-white"
+                                >
+                                    {copiedKey === 'mcp-desktop' ? 'Copied' : 'Copy'}
+                                </button>
+                            </div>
+                            <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-ink">
+                                {mcpClientConfig}
+                            </pre>
+                        </div>
                     </div>
                 </div>
             </SectionBand>

@@ -32,10 +32,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <div className="flex w-full flex-wrap items-stretch">
                     <Link
                         href={user ? '/dashboard' : '/'}
-                        className="flex min-h-12 shrink-0 items-center gap-2.5 border-r border-rule px-4 text-sm font-medium text-ink transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
+                        className="flex min-h-12 shrink-0 items-center gap-2.5 border-r border-rule px-5 text-sm font-medium text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
                     >
                         <BrandMark size="sm" />
-                        <span className="underline decoration-1 underline-offset-4">Rewind</span>
+                        <span>Rewind</span>
                     </Link>
 
                     {user ? (
@@ -69,7 +69,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         </div>
                     )}
 
-                    <div className="ml-auto flex shrink-0 items-stretch divide-x divide-rule border-l border-rule">
+                    <div
+                        className={`ml-auto flex shrink-0 items-stretch divide-x divide-rule border-l border-rule ${user ? '' : 'w-1/4 sm:w-auto'}`}
+                    >
                         {user ? (
                             <>
                                 {user.public_profile ? (
@@ -97,7 +99,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         ) : (
                             <Link
                                 href="/login"
-                                className="flex items-center bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink sm:w-28 sm:justify-center sm:px-0"
+                                className="flex grow items-center justify-center bg-brand px-0 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink sm:w-28 sm:grow-0"
                             >
                                 → Sign in
                             </Link>
@@ -129,7 +131,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             href="/settings"
                             className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-accent sm:w-28 sm:justify-center sm:px-0"
                         >
-                            → <span className="ml-1.5 underline decoration-1 underline-offset-4">API settings</span>
+                            → API settings
                         </Link>
                     )}
                     <div className="flex items-center px-4 py-3 font-mono sm:w-28 sm:justify-center sm:px-0">

@@ -75,6 +75,8 @@ async fn dashboard_ranks_the_top_eight_albums_with_their_artwork(app: Applicatio
         .assert_ok()
         .assert_inertia()
         .component("Dashboard")
+        .has_count("stats.top_artists", 10)
+        .has_count("stats.top_tracks", 10)
         .has_count("stats.top_albums", 8)
         .equals("stats.top_albums.0.release_name", "Album 9")
         .equals("stats.top_albums.0.artist_name", "Artist 9")
@@ -84,6 +86,53 @@ async fn dashboard_ranks_the_top_eight_albums_with_their_artwork(app: Applicatio
             "https://rewind.test/storage/artwork/9.jpg",
         )
         .equals("stats.top_albums.7.release_name", "Album 2");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn dashboard_merges_case_variants_in_stats(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let base = laravel::now().timestamp();
+
+    for (i, (artist, track, release)) in [
+        ("Pedro the Lion", "Options", "Control"),
+        ("Pedro the Lion", "Options", "Control"),
+        ("Pedro The Lion", "options", "control"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        create!(Listen {
+            user_id: user.id,
+            artist_name: artist,
+            track_name: track,
+            release_name: Some(release.to_owned()),
+            source: "spotify",
+            played_at: base.minus((i as i64 + 1).minutes()),
+            ..
+        })
+        .await?;
+    }
+
+    for range in ["30d", "all"] {
+        app.get(format!("/dashboard?range={range}"))
+            .acting_as(&user)
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .component("Dashboard")
+            .equals("stats.total_listens", 3)
+            .equals("stats.unique_artists", 1)
+            .equals("stats.unique_tracks", 1)
+            .has_count("stats.top_artists", 1)
+            .equals("stats.top_artists.0.artist_name", "Pedro the Lion")
+            .equals("stats.top_artists.0.plays", 3)
+            .has_count("stats.top_tracks", 1)
+            .equals("stats.top_tracks.0.plays", 3)
+            .has_count("stats.top_albums", 1)
+            .equals("stats.top_albums.0.plays", 3);
+    }
 
     Ok(())
 }

@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import DitheredImage from '../components/DitheredImage';
 import ListeningReport from '../components/ListeningReport';
+import { LINK_WASH } from '../components/MusicLinks';
 import SectionBand from '../components/SectionBand';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem, ListeningStats, NowPlayingItem, SharedUser } from '../types/rewind';
@@ -75,7 +76,7 @@ export default function Profile({ profile, now_playing, stats, recent, range }: 
                     </div>
                     <div className="flex flex-col justify-between border-l border-rule p-5 sm:border-l-0 sm:p-6">
                         <p className="font-mono text-xs text-ink-muted uppercase">Scrobbling since</p>
-                        <p className="mt-6 text-2xl font-normal tracking-tight text-ink tabular-nums sm:text-3xl">
+                        <p className="mt-6 text-2xl leading-[33px] font-normal tracking-tight text-ink tabular-nums sm:text-3xl sm:leading-9">
                             {formatSince(profile.scrobbling_since)}
                         </p>
                     </div>
@@ -92,8 +93,8 @@ export default function Profile({ profile, now_playing, stats, recent, range }: 
                 recent={recent}
                 recentAction={
                     isOwner ? (
-                        <Link href="/history" className="text-sm text-ink transition-colors hover:text-accent">
-                            → <span className="underline decoration-1 underline-offset-4">Full history</span>
+                        <Link href="/history" className={`text-sm font-medium text-ink ${LINK_WASH}`}>
+                            → Full history
                         </Link>
                     ) : undefined
                 }

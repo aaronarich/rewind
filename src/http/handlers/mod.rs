@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod history;
 pub mod listenbrainz;
 pub mod listens;
+pub mod mcp;
 pub mod profile_visibility;
 pub mod profiles;
 pub mod public_api;
