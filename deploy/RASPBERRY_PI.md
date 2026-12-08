@@ -110,4 +110,18 @@ Add to the `rewind` user's crontab (`sudo crontab -u rewind -e`):
 0 4 * * * /opt/rewind/deploy/backup-sqlite.sh /opt/rewind/database/database.sqlite /opt/rewind/storage/backups
 ```
 
-Each backup is written with `0600` permissions, verified with `PRAGMA integrity_check`, and rotated after 14 days. Optionally sync `/opt/rewind/storage/backups` to a free Cloudflare R2 bucket (10 GB free) or Backblaze B2 with `rclone`.
+Each backup is written with `0600` permissions, verified with `PRAGMA integrity_check`, and rotated after 14 days (`KEEP_DAYS`).
+
+### Off-machine copy
+
+Backups on the same SD card as the database do not survive the card. Set `RCLONE_REMOTE` and the script also uploads each backup with `rclone` and prunes the remote on the same schedule:
+
+1. Create a private bucket (Cloudflare R2's free tier covers 10 GB of Standard storage) and an API token with **Object Read & Write** on that bucket only.
+2. `sudo apt install rclone`, then run `rclone config` as the user whose crontab runs the backup: storage `s3`, provider `Cloudflare`, the token's access key ID and secret access key, and the endpoint `https://<account-id>.r2.cloudflarestorage.com`.
+3. Name the remote and bucket in the crontab line:
+
+```cron
+0 4 * * * RCLONE_REMOTE="r2:rewind-backups" /opt/rewind/deploy/backup-sqlite.sh /opt/rewind/database/database.sqlite /opt/rewind/storage/backups
+```
+
+The bucket keeps backups for `KEEP_DAYS` too; set `REMOTE_KEEP_DAYS` (e.g. `REMOTE_KEEP_DAYS=7`) to keep fewer there. A failed upload fails the script, and the next run uploads whatever the bucket is missing. To restore, `rclone copy r2:rewind-backups/<file> .`, `gunzip` it and put it in place of `database/database.sqlite` with the services stopped.
