@@ -136,3 +136,49 @@ async fn dashboard_merges_case_variants_in_stats(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test]
+async fn dashboard_filters_top_charts_to_365_days(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let now = laravel::now().timestamp();
+
+    create!(Listen {
+        user_id: user.id,
+        artist_name: "Recent Artist",
+        track_name: "Recent Track",
+        release_name: Some("Recent Album".to_owned()),
+        source: "spotify",
+        played_at: now.minus(200.days()),
+        ..
+    })
+    .await?;
+
+    create!(Listen {
+        user_id: user.id,
+        artist_name: "Older Artist",
+        track_name: "Older Track",
+        release_name: Some("Older Album".to_owned()),
+        source: "lastfm_import",
+        played_at: now.minus(400.days()),
+        ..
+    })
+    .await?;
+
+    app.get("/dashboard?range=365d")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("range", "365d")
+        .equals("stats.range", "365d")
+        .equals("stats.total_listens", 1)
+        .has_count("stats.top_artists", 1)
+        .equals("stats.top_artists.0.artist_name", "Recent Artist")
+        .has_count("stats.top_tracks", 1)
+        .equals("stats.top_tracks.0.track_name", "Recent Track")
+        .has_count("stats.top_albums", 1)
+        .equals("stats.top_albums.0.release_name", "Recent Album");
+
+    Ok(())
+}

@@ -120,12 +120,11 @@ export function formatDurationMs(ms: number | null): string {
 }
 
 export function formatHours(ms: number): string {
-    const hours = ms / 3_600_000;
-    if (hours < 1) {
-        const minutes = Math.round(ms / 60_000);
+    const minutes = Math.round(ms / 60_000);
+    if (minutes < 60) {
         return `${minutes}m`;
     }
-    return `${hours.toFixed(1)}h`;
+    return `${Math.round(ms / 3_600_000).toLocaleString()}h`;
 }
 
 export interface LibraryOwner {

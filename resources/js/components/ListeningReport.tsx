@@ -18,6 +18,7 @@ const RANGES = [
     { value: '7d', label: '7D' },
     { value: '30d', label: '30D' },
     { value: '90d', label: '90D' },
+    { value: '365d', label: '365D' },
     { value: 'all', label: 'ALL' },
 ];
 
@@ -81,14 +82,14 @@ export default function ListeningReport({
                 <div
                     role="group"
                     aria-label="Time range"
-                    className="grid w-full grid-cols-4 items-stretch border-t border-rule sm:flex sm:w-auto sm:border-t-0 sm:border-l"
+                    className="grid w-full grid-cols-5 items-stretch border-t border-rule sm:flex sm:w-auto sm:border-t-0 sm:border-l"
                 >
                     {RANGES.map((item) => (
                         <button
                             key={item.value}
                             type="button"
                             onClick={() => selectRange(item.value)}
-                            className={`cursor-pointer border-l border-rule first:border-l-0 px-4 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:w-14 sm:flex-none sm:px-0 ${
+                            className={`cursor-pointer border-l border-rule first:border-l-0 px-2 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:w-14 sm:flex-none sm:px-0 ${
                                 range === item.value
                                     ? 'bg-brand font-medium text-white'
                                     : 'bg-paper text-ink hover:bg-brand-tint hover:text-accent'
@@ -105,7 +106,7 @@ export default function ListeningReport({
                 <div className={`grid grow grid-cols-1 ${now_playing ? 'lg:grid-cols-12' : ''}`}>
                     <div
                         className={`${
-                            now_playing ? 'lg:col-span-8 lg:border-r lg:border-rule' : ''
+                            now_playing ? 'lg:col-span-8' : ''
                         } grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-rule`}
                     >
                         <div className="flex flex-col justify-between border-b border-rule p-5 sm:border-b-0 sm:p-6">
@@ -135,7 +136,7 @@ export default function ListeningReport({
                     </div>
 
                     {now_playing && (
-                        <div className="flex min-w-0 flex-col border-t border-rule bg-paper lg:col-span-4 lg:border-t-0">
+                        <div className="flex min-w-0 flex-col border-t border-rule bg-paper lg:col-span-4 lg:border-t-0 lg:border-l">
                             <div className="flex items-center justify-between border-b border-rule bg-brand px-4 py-2 text-white">
                                 <div className="flex items-center gap-2">
                                     <span aria-hidden="true" className="inline-flex h-3 items-end gap-0.5">
