@@ -2,8 +2,9 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 // Names go in the query string, not the path: "AC/DC" and "Either/Or" would otherwise read as extra path segments.
-export function artistHref(username: string, artist: string): string {
-    return `/user/${username}/artist?name=${encodeURIComponent(artist)}`;
+export function artistHref(username: string, artist: string, year?: number | string | null): string {
+    const base = `/user/${username}/artist?name=${encodeURIComponent(artist)}`;
+    return year != null ? `${base}&year=${encodeURIComponent(String(year))}` : base;
 }
 
 export function albumHref(username: string, artist: string, album: string): string {

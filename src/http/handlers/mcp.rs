@@ -237,7 +237,7 @@ async fn handle_tool_call(id: Value, user: &User, spotify_config: &Spotify, para
         },
 
         "get_artist_report" => match serde_json::from_value::<ArtistArgs>(args) {
-            Ok(parsed) => match library::artist_report(user.id, parsed.artist.trim()).await? {
+            Ok(parsed) => match library::artist_report(user.id, parsed.artist.trim(), None).await? {
                 Some(report) => Ok(json!({
                     "artist_name": report.artist_name,
                     "summary": report.summary,

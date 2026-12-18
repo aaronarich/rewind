@@ -10,6 +10,7 @@ use crate::models::User;
 pub struct ArtistQuery {
     #[default]
     pub name: String,
+    pub year: Option<i16>,
 }
 
 pub async fn show(
@@ -18,17 +19,19 @@ pub async fn show(
     auth: Auth<User>,
 ) -> laravel::Result<Page> {
     let owner = User::find_visible_to(&username, auth.user().await?.as_ref()).await?;
-    let Some(report) = artist_report(owner.id, &query.name).await? else {
+    let Some(report) = artist_report(owner.id, &query.name, query.year).await? else {
         laravel::abort!(404);
     };
 
     let artist = report.artist_name.clone();
+    let year = report.year;
 
     Ok(inertia::render(
         "Artist",
         props! {
             owner => json!({ "username": owner.username, "name": owner.name }),
             artist,
+            year,
             report,
         },
     ))

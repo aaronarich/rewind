@@ -74,6 +74,7 @@ async fn artist_page_lists_the_tracks_and_albums_played(app: Application) -> lar
         .component("Artist")
         .equals("owner.username", "aaron")
         .equals("artist", "AC/DC")
+        .equals("year", serde_json::Value::Null)
         .equals("report.summary.plays", 4)
         .equals("report.summary.tracks", 3)
         .equals("report.summary.albums", 2)
@@ -88,6 +89,64 @@ async fn artist_page_lists_the_tracks_and_albums_played(app: Application) -> lar
         .has_count("report.recent", 4)
         .equals("report.recent.0.track_name", "Back in Black")
         .missing("report.recent.0.user_id");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn artist_page_filters_tracks_albums_and_summary_by_year(app: Application) -> laravel::Result<()> {
+    library_owner().await?;
+
+    app.get("/user/aaron/artist?name=AC%2FDC&year=2023")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Artist")
+        .equals("artist", "AC/DC")
+        .equals("year", 2023)
+        .equals("report.summary.plays", 1)
+        .equals("report.summary.tracks", 1)
+        .equals("report.summary.albums", 1)
+        .equals("report.summary.listening_ms", 200_000)
+        .has_count("report.tracks", 1)
+        .equals("report.tracks.0.track_name", "Thunderstruck")
+        .equals("report.tracks.0.plays", 1)
+        .has_count("report.albums", 1)
+        .equals("report.albums.0.release_name", "The Razors Edge")
+        .equals("report.albums.0.plays", 1)
+        .has_count("report.recent", 1)
+        .has_count("report.years", 2)
+        .equals("report.years.0.year", "2023")
+        .equals("report.years.1.year", "2024");
+
+    app.get("/user/aaron/artist?name=AC%2FDC&year=2024")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Artist")
+        .equals("year", 2024)
+        .equals("report.summary.plays", 3)
+        .equals("report.summary.tracks", 3)
+        .equals("report.summary.albums", 2)
+        .equals("report.summary.listening_ms", 600_000)
+        .has_count("report.tracks", 3)
+        .has_count("report.albums", 2)
+        .equals("report.albums.0.release_name", "The Razors Edge")
+        .equals("report.albums.0.plays", 2)
+        .equals("report.albums.1.release_name", "Back in Black")
+        .equals("report.albums.1.plays", 1)
+        .has_count("report.recent", 3)
+        .has_count("report.years", 2);
+
+    // An unplayed year falls back to the full all-time artist report.
+    app.get("/user/aaron/artist?name=AC%2FDC&year=2022")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Artist")
+        .equals("year", serde_json::Value::Null)
+        .equals("report.summary.plays", 4)
+        .has_count("report.years", 2);
 
     Ok(())
 }

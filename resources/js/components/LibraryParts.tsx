@@ -109,7 +109,15 @@ export function LibraryHeader({
 }
 
 /** Plays per calendar year as a bar chart, with the quiet years in between left in so gaps show. */
-export function YearChart({ years }: { years: YearPlays[] }) {
+export function YearChart({
+    years,
+    selectedYear = null,
+    yearHref,
+}: {
+    years: YearPlays[];
+    selectedYear?: number | null;
+    yearHref?: (year: number | null) => string;
+}) {
     if (years.length === 0) {
         return null;
     }
@@ -122,40 +130,103 @@ export function YearChart({ years }: { years: YearPlays[] }) {
 
     return (
         <SectionBand label="By year">
-            <div className="flex items-baseline justify-between border-b border-rule px-5 py-3 sm:px-6">
-                <h2 className="text-base font-medium text-ink">Plays by year</h2>
-                <span className="font-mono text-xs text-ink-muted uppercase">Plays</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-5 py-3 sm:px-6">
+                <h2 className="text-base font-medium text-ink">
+                    Plays by year
+                    {selectedYear !== null && (
+                        <span className="ml-2 font-mono text-xs font-normal text-accent">{selectedYear}</span>
+                    )}
+                </h2>
+                <div className="flex items-center gap-3">
+                    {yearHref && selectedYear !== null ? (
+                        <Link
+                            href={yearHref(null)}
+                            preserveScroll
+                            className="border border-rule px-2 py-0.5 font-mono text-xs text-ink uppercase transition-colors hover:border-accent hover:bg-brand-soft hover:text-accent focus-visible:border-accent focus-visible:bg-brand-soft focus-visible:text-accent focus-visible:outline-none"
+                        >
+                            All years
+                        </Link>
+                    ) : (
+                        <span className="font-mono text-xs text-ink-muted uppercase">
+                            {yearHref ? 'Select a year' : 'Plays'}
+                        </span>
+                    )}
+                </div>
             </div>
             <ol className="flex h-44 items-stretch gap-px px-5 pt-8 pb-4 sm:gap-1 sm:px-6">
                 {span.map((year) => {
                     const plays = byYear.get(year) ?? 0;
+                    const isSelected = selectedYear === year;
+                    const isDimmed = selectedYear !== null && !isSelected;
+                    const barClass = isDimmed
+                        ? 'bg-ink-subtle/30 group-hover:bg-brand/70 group-focus-visible:bg-brand/70'
+                        : 'bg-brand group-hover:bg-brand-hover group-focus-visible:bg-brand-hover';
+
+                    const content = (
+                        <>
+                            <div aria-hidden="true" className="relative w-full grow border-b border-rule">
+                                {plays > 0 && (
+                                    <div
+                                        className={`absolute inset-x-0 bottom-0 transition-colors ${barClass}`}
+                                        style={{ height: `${Math.max(3, (plays / peak) * 100)}%` }}
+                                    >
+                                        <span
+                                            className={`absolute inset-x-0 -top-4 text-center font-mono text-[10px] leading-none tabular-nums ${
+                                                isSelected
+                                                    ? 'font-bold text-accent'
+                                                    : isDimmed
+                                                      ? 'text-ink-muted group-hover:text-ink'
+                                                      : 'text-ink'
+                                            }`}
+                                        >
+                                            {plays}
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                            <span
+                                aria-hidden="true"
+                                className={`font-mono text-[10px] leading-none transition-colors ${
+                                    isSelected
+                                        ? 'font-bold text-accent'
+                                        : 'text-ink-muted group-hover:text-accent group-focus-visible:text-accent'
+                                }`}
+                            >
+                                <span className="max-lg:hidden">{year}</span>
+                                {/* A long history has no room for every label on a phone, so every other one is dropped. */}
+                                <span
+                                    className={`lg:hidden ${!isSelected && span.length > 12 && (last - year) % 2 === 1 ? 'max-sm:invisible' : ''}`}
+                                >
+                                    ’{String(year).slice(2)}
+                                </span>
+                            </span>
+                        </>
+                    );
+
+                    if (yearHref && plays > 0) {
+                        return (
+                            <li key={year} className="flex min-w-0 flex-1">
+                                <Link
+                                    href={yearHref(isSelected ? null : year)}
+                                    preserveScroll
+                                    aria-label={`${year}: ${formatPlays(plays)}${isSelected ? ', selected' : ''}`}
+                                    aria-current={isSelected ? 'true' : undefined}
+                                    className={`group flex min-w-0 flex-1 flex-col items-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                                        isSelected ? 'bg-brand-tint' : 'hover:bg-brand-tint'
+                                    }`}
+                                >
+                                    {content}
+                                </Link>
+                            </li>
+                        );
+                    }
 
                     return (
                         <li key={year} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
                             <span className="sr-only">
                                 {year}: {formatPlays(plays)}
                             </span>
-                            <div aria-hidden="true" className="relative w-full grow border-b border-rule">
-                                {plays > 0 && (
-                                    <div
-                                        className="absolute inset-x-0 bottom-0 bg-brand"
-                                        style={{ height: `${Math.max(3, (plays / peak) * 100)}%` }}
-                                    >
-                                        <span className="absolute inset-x-0 -top-4 text-center font-mono text-[10px] leading-none text-ink tabular-nums">
-                                            {plays}
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
-                            <span aria-hidden="true" className="font-mono text-[10px] leading-none text-ink-muted">
-                                <span className="max-lg:hidden">{year}</span>
-                                {/* A long history has no room for every label on a phone, so every other one is dropped. */}
-                                <span
-                                    className={`lg:hidden ${span.length > 12 && (last - year) % 2 === 1 ? 'max-sm:invisible' : ''}`}
-                                >
-                                    ’{String(year).slice(2)}
-                                </span>
-                            </span>
+                            {content}
                         </li>
                     );
                 })}
