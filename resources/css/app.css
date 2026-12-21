@@ -95,12 +95,25 @@
         color-scheme: light;
     }
 
-    /* Cobalt is too dim to read on black, so dark mode keeps it for fills and lightens only the accent. */
+    /*
+     * The inks that take turns as the accent down a page (see .band). Deep enough here to read as text on white;
+     * dark mode has the same three turned up to full brightness.
+     */
+    html {
+        --pop-pink: #d1006c;
+        --pop-orange: #bf4000;
+        --pop-mint: #00775a;
+    }
+
+    /* Cobalt is too dim to read on black, so dark mode keeps it for fills and takes acid lime as its first accent. */
     html.dark {
+        --pop-pink: #ff6bb5;
+        --pop-orange: #ff9a3d;
+        --pop-mint: #3df2b4;
         --color-brand-hover: #3d47ff;
-        --color-brand-soft: #171a4a;
-        --color-brand-tint: #101233;
-        --color-accent: #7a84ff;
+        --color-brand-soft: color-mix(in srgb, var(--color-accent) 18%, var(--color-paper));
+        --color-brand-tint: color-mix(in srgb, var(--color-accent) 9%, var(--color-paper));
+        --color-accent: #d4ff3a;
         --color-paper: #0a0a0b;
         --color-ink: #f2f2f3;
         --color-ink-muted: #a1a1aa;
@@ -114,6 +127,30 @@
         background-color: #2732ff;
         color: #ffffff;
     }
+}
+
+/* Bands take turns with the inks, starting from the theme's own accent, so no two neighbours share one. */
+.band:nth-of-type(4n + 2) {
+    --color-accent: var(--pop-pink);
+}
+
+.band:nth-of-type(4n + 3) {
+    --color-accent: var(--pop-orange);
+}
+
+.band:nth-of-type(4n) {
+    --color-accent: var(--pop-mint);
+}
+
+/* Worked out again in every band, because an inherited mix would keep the page's accent. */
+.band {
+    --color-brand-soft: color-mix(in srgb, var(--color-accent) 9%, var(--color-paper));
+    --color-brand-tint: color-mix(in srgb, var(--color-accent) 4%, var(--color-paper));
+}
+
+.dark .band {
+    --color-brand-soft: color-mix(in srgb, var(--color-accent) 18%, var(--color-paper));
+    --color-brand-tint: color-mix(in srgb, var(--color-accent) 9%, var(--color-paper));
 }
 
 @utility vertical-label {
@@ -262,7 +299,7 @@ body:has(#app > *) #boot {
 
 /*
  * In a loading state motion is information, not decoration, so each one has a still form: a held 50% dither.
- * The purely playful effects live behind the Whimsy switch (resources/js/lib/whimsy.ts), which Reduce Motion turns off.
+ * The purely playful effects (resources/js/lib/whimsy.ts) have none: Reduce Motion turns them off.
  */
 @media (prefers-reduced-motion: reduce) {
     .dither-loader > i {

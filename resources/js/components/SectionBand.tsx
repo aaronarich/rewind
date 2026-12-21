@@ -16,7 +16,7 @@ export default function SectionBand({
     return (
         <section
             aria-label={label}
-            className={`flex flex-col md:flex-row ${last ? '' : 'border-b border-rule'} ${shouldFill ? 'grow' : ''}`}
+            className={`band flex flex-col md:flex-row ${last ? '' : 'border-b border-rule'} ${shouldFill ? 'grow' : ''}`}
         >
             {/* On small screens the gutter would become a strip repeating the heading below it, so the name moves to aria-label. */}
             <div

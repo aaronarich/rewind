@@ -128,8 +128,8 @@ export function YearChart({
                     const isSelected = selectedYear === year;
                     const isDimmed = selectedYear !== null && !isSelected;
                     const barClass = isDimmed
-                        ? 'bg-ink-subtle/30 group-hover:bg-brand/70 group-focus-visible:bg-brand/70'
-                        : 'bg-brand group-hover:bg-brand-hover group-focus-visible:bg-brand-hover';
+                        ? 'bg-ink-subtle/30 group-hover:bg-accent/70 group-focus-visible:bg-accent/70'
+                        : 'bg-accent group-hover:bg-accent/80 group-focus-visible:bg-accent/80';
 
                     const content = (
                         <>
@@ -245,7 +245,7 @@ export function TrackChart({
                                 {/* Scaled against the most played track of the whole list, not of this page. */}
                                 <div
                                     aria-hidden="true"
-                                    className="absolute bottom-0 left-0 h-0.5 bg-brand"
+                                    className="absolute bottom-0 left-0 h-0.5 bg-accent"
                                     style={{ width: `${(track.plays / peak) * 100}%` }}
                                 />
                                 <div className="flex min-w-0 items-center gap-3">

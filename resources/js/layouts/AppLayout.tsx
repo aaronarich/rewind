@@ -4,7 +4,7 @@ import BrandMark from '../components/BrandMark';
 import { NavigationProgress } from '../components/Dither';
 import { PREFETCH } from '../components/MusicLinks';
 import ThemeToggle from '../components/ThemeToggle';
-import { WhimsyLayer, WhimsyToggle, useHoldToRewind } from '../components/Whimsy';
+import { WhimsyLayer, useHoldToRewind } from '../components/Whimsy';
 import type { SharedUser } from '../types/rewind';
 
 interface PageProps {
@@ -149,7 +149,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </div>
                 <div className="flex w-full items-stretch divide-x divide-rule border-t border-rule max-sm:*:flex-1 max-sm:*:justify-center sm:w-auto sm:border-t-0 sm:border-l">
                     <ThemeToggle className="px-4 py-3 sm:w-28 sm:justify-center sm:px-0" />
-                    <WhimsyToggle className="px-4 py-3 sm:w-28 sm:justify-center sm:px-0" />
                     {user && (
                         <Link
                             href="/settings"
@@ -159,8 +158,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             → API settings
                         </Link>
                     )}
-                    {/* The name is in the header too; on a phone the switches need the room more. */}
-                    <div className="hidden items-center px-4 py-3 font-mono sm:flex sm:w-28 sm:justify-center sm:px-0">
+                    <div className="flex items-center px-4 py-3 font-mono sm:w-28 sm:justify-center sm:px-0">
                         Rewind
                     </div>
                 </div>

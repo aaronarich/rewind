@@ -1,15 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { usePage } from '@inertiajs/react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
-import { attachPixelField, confetti, setTracking } from '../lib/pixelField';
-import {
-    announce,
-    setWhimsy,
-    toggleGameBoy,
-    useMotionReduced,
-    useNotice,
-    useWhimsical,
-    whimsical,
-} from '../lib/whimsy';
+import { attachPixelField, confetti, setTracking, uncoverPage } from '../lib/pixelField';
+import { announce, toggleGameBoy, useNotice, useWhimsical, whimsical } from '../lib/whimsy';
 
 /** The pixel field, the corner notice and the Konami code: everything playful that belongs to no one page. */
 export function WhimsyLayer() {
@@ -19,8 +12,11 @@ export function WhimsyLayer() {
 function Layer() {
     const fieldRef = useRef<HTMLCanvasElement>(null);
     const notice = useNotice();
+    const { component, url } = usePage();
 
-    useEffect(() => (fieldRef.current ? attachPixelField(fieldRef.current) : undefined), []);
+    useLayoutEffect(() => (fieldRef.current ? attachPixelField(fieldRef.current) : undefined), []);
+    // The new page is in place under the flood that `lib/pageTransition.ts` covered the old one with.
+    useEffect(uncoverPage, [component, url]);
     useKonamiCode(toggleGameBoy);
 
     return (
@@ -75,26 +71,6 @@ function useKonamiCode(onEntered: () => void) {
 
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [onEntered]);
-}
-
-/** The footer switch for the playful effects. It reads Off, and can't be pressed, while the device asks for less motion. */
-export function WhimsyToggle({ className = '' }: { className?: string }) {
-    const on = useWhimsical();
-    const motionReduced = useMotionReduced();
-
-    return (
-        <button
-            type="button"
-            onClick={() => setWhimsy(!on)}
-            disabled={motionReduced}
-            aria-pressed={on}
-            title={motionReduced ? 'Off while your device is set to reduce motion' : undefined}
-            className={`flex cursor-pointer items-center gap-2 font-mono transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-subtle ${className}`}
-        >
-            <span aria-hidden="true" className={`size-2.5 border border-current ${on ? 'bg-current' : ''}`} />
-            Whimsy
-        </button>
-    );
 }
 
 const HOLD_MS = 350;

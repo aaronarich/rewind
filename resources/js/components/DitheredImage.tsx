@@ -13,7 +13,7 @@ type Phase = 'loading' | 'resolving' | 'dithered' | 'plain' | 'missing';
  *
  * `className` sizes the box (it is always cropped square); `pixels` is the dither's resolution across it.
  * Hovering the picture, or any ancestor marked `group`, reveals the original; on touch screens pressing does.
- * With whimsy on, a mouse is a flashlight instead: only the dither around the cursor clears (`lib/covers.ts`).
+ * Unless motion is reduced, a mouse is a flashlight instead: only the dither around it clears (`lib/covers.ts`).
  * Pass `reveal={false}` to keep it dithered.
  */
 export default function DitheredImage(props: {

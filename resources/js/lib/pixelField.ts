@@ -3,7 +3,7 @@ import type { Cover } from './covers';
 import { bayerThreshold } from './dither';
 
 // One see-through canvas over the whole window that every loose pixel in the app is drawn on: the cursor's tail,
-// click ripples, scrobble puffs, confetti, tape noise and the theme wipe. Its cells never move. Things pass over
+// click ripples, scrobble puffs, confetti, tape noise and the floods that change the theme and the page. Its cells never move. Things pass over
 // them and they switch on and off in Bayer order, which is what makes it read as dither and not as particles.
 // Nothing runs while nothing is alight.
 
@@ -15,7 +15,11 @@ const TAIL_PEAK = 0.62;
 const BORROW_MS = 2_500;
 const RIPPLE_MS = 420;
 const RIPPLE_CELLS = 13;
-const WIPE_MS = 420;
+// Each way. Someone changing pages is on their way somewhere, so that flood is quicker than the theme's.
+const THEME_FLOOD_MS = 420;
+const PAGE_FLOOD_MS = 230;
+// How long a page may take to appear under the flood before it drains anyway.
+const HOLD_LIMIT_MS = 1_500;
 
 interface Particle {
     x: number;
@@ -30,13 +34,18 @@ interface Particle {
     colour: number;
 }
 
-interface Wipe {
+interface Flood {
     x: number;
     y: number;
     colour: number;
-    started: number;
-    /** Changes the page while it is hidden; null once that has happened. */
-    whenCovered: (() => void) | null;
+    ms: number;
+    /** When the current phase began. */
+    since: number;
+    phase: 'rising' | 'held' | 'draining';
+    /** Changes the page while it is hidden. */
+    whenCovered: () => void;
+    /** Stay covered until `uncoverPage`, for a change that isn't finished when `whenCovered` returns. */
+    hold: boolean;
 }
 
 let canvas: HTMLCanvasElement | null = null;
@@ -53,7 +62,7 @@ let warm = { left: 1, right: 0, top: 1, bottom: 0 };
 
 let particles: Particle[] = [];
 let ripples: { x: number; y: number; started: number }[] = [];
-let wipe: Wipe | null = null;
+let flood: Flood | null = null;
 let trackingSince: number | null = null;
 
 let frame = 0;
@@ -61,19 +70,26 @@ let last = 0;
 let accent = 0;
 let ink = 0;
 let paper = 0;
+// Every accent the theme has, for things that belong to no one band.
+let pops: number[] = [];
 
 let cursor: { x: number; y: number } | null = null;
 let cursorMoved = false;
+// The accent of the band the cursor is over, which its tail and ripples are drawn in.
+let cursorBand: Element | null = null;
+let cursorInk = 0;
+// Where the last press landed, by mouse, pen or finger: the next page floods in from there.
+let lastPress: { x: number; y: number; at: number } | null = null;
 let lit: { canvas: Element; cover: Cover } | null = null;
 let borrowed: number[] = [];
 let borrowedUntil = 0;
 
-function themeColour(name: string): number {
+function themeColour(name: string, within: Element = document.documentElement): number {
     if (!context) {
         return 0;
     }
     // A canvas hands any CSS colour back as #rrggbb.
-    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    context.fillStyle = getComputedStyle(within).getPropertyValue(name).trim();
     const value = parseInt(String(context.fillStyle).slice(1), 16);
 
     return pack((value >> 16) & 255, (value >> 8) & 255, value & 255);
@@ -83,6 +99,8 @@ function readTheme() {
     accent = themeColour('--color-accent');
     ink = themeColour('--color-ink');
     paper = themeColour('--color-paper');
+    pops = [accent, ...['--pop-pink', '--pop-orange', '--pop-mint'].map((name) => themeColour(name))];
+    cursorInk = cursorBand?.isConnected ? themeColour('--color-accent', cursorBand) : accent;
 }
 
 function resize() {
@@ -118,12 +136,12 @@ function cellNoise(x: number, y: number): number {
     return mixed - Math.floor(mixed);
 }
 
-/** The tail's colour in a cell: a cover's colours while over it, thinning back out to cobalt afterwards. */
+/** The tail's colour in a cell: a cover's colours while over it, thinning back out to the band's ink afterwards. */
 function tailColour(x: number, y: number, now: number): number {
     const strength = lit ? 1 : (borrowedUntil - now) / BORROW_MS;
     const noise = cellNoise(x, y);
     if (borrowed.length === 0 || noise >= strength) {
-        return accent;
+        return cursorInk;
     }
 
     return borrowed[Math.floor(cellNoise(y, x) * borrowed.length)];
@@ -178,7 +196,7 @@ function drawRipples(now: number) {
                 const away = Math.max(Math.abs(x - ripple.x), Math.abs(y - ripple.y));
                 const inside = x >= 0 && y >= 0 && x < columns && y < rows;
                 if (inside && away > edge - 3 && bayerThreshold(x, y) < 1.1 * (1 - progress)) {
-                    pixels[y * columns + x] = accent;
+                    pixels[y * columns + x] = cursorInk;
                 }
             }
         }
@@ -238,7 +256,7 @@ function drawTracking(now: number, since: number) {
     const bands = 3;
     const height = 6;
     const travelled = ((now - since) / 1000) * rows * 0.9;
-    const colours = [ink, paper, accent];
+    const colours = [ink, paper, ...pops];
 
     for (let band = 0; band < bands; band++) {
         const span = rows + height;
@@ -247,28 +265,40 @@ function drawTracking(now: number, since: number) {
             for (let x = 0; x < columns; x++) {
                 if (Math.random() < 0.6) {
                     // Runs of three cells look like torn scan lines; single ones only like noise.
-                    pixels[y * columns + x] = colours[Math.floor(cellNoise(Math.floor(x / 3), y + now) * 3)];
+                    pixels[y * columns + x] =
+                        colours[Math.floor(cellNoise(Math.floor(x / 3), y + now) * colours.length)];
                 }
             }
         }
     }
     for (let flake = 0; flake < columns * rows * 0.004; flake++) {
-        pixels[Math.floor(Math.random() * pixels.length)] = colours[flake % 3];
+        pixels[Math.floor(Math.random() * pixels.length)] = colours[flake % colours.length];
     }
 }
 
-function drawWipe(now: number, current: Wipe) {
+/** A flood of one colour spreading from a point or draining back out from it, its edge sparkling in every ink. */
+function drawFlood(now: number, current: Flood) {
+    if (current.phase === 'held') {
+        pixels.fill(current.colour);
+        if (now - current.since > HOLD_LIMIT_MS) {
+            uncoverPage();
+        }
+        return;
+    }
+
     const farthest = Math.hypot(Math.max(current.x, columns - current.x), Math.max(current.y, rows - current.y));
     const band = farthest * 0.45;
-    const covering = current.whenCovered !== null;
-    const progress = Math.min(1, (now - current.started) / WIPE_MS);
+    const rising = current.phase === 'rising';
+    const progress = Math.min(1, (now - current.since) / current.ms);
     const front = progress * (farthest + band);
 
     for (let y = 0; y < rows; y++) {
         for (let x = 0; x < columns; x++) {
-            const reached = (front - Math.hypot(x - current.x, y - current.y)) / band > bayerThreshold(x, y);
-            if (reached === covering) {
-                pixels[y * columns + x] = current.colour;
+            // How far past its own threshold the front has carried this cell.
+            const past = (front - Math.hypot(x - current.x, y - current.y)) / band - bayerThreshold(x, y);
+            if (past > 0 === rising) {
+                pixels[y * columns + x] =
+                    Math.abs(past) < 0.16 ? pops[Math.floor(cellNoise(x, y) * pops.length)] : current.colour;
             }
         }
     }
@@ -276,13 +306,15 @@ function drawWipe(now: number, current: Wipe) {
     if (progress < 1) {
         return;
     }
-    if (current.whenCovered) {
+    if (rising) {
+        // Covered to the last cell on the frame the page changes under it.
+        pixels.fill(current.colour);
+        current.phase = current.hold ? 'held' : 'draining';
+        current.since = now;
         current.whenCovered();
-        current.whenCovered = null;
-        current.started = now;
         readTheme();
     } else {
-        wipe = null;
+        flood = null;
     }
 }
 
@@ -305,13 +337,13 @@ function draw(now: number) {
     if (trackingSince !== null) {
         drawTracking(now, trackingSince);
     }
-    if (wipe) {
-        drawWipe(now, wipe);
+    if (flood) {
+        drawFlood(now, flood);
     }
     context.putImageData(image, 0, 0);
 
     const alive =
-        warm.right >= 0 || ripples.length > 0 || particles.length > 0 || trackingSince !== null || wipe !== null;
+        warm.right >= 0 || ripples.length > 0 || particles.length > 0 || trackingSince !== null || flood !== null;
     if ((alive || cursorMoved) && !frame) {
         frame = requestAnimationFrame(draw);
     }
@@ -332,6 +364,12 @@ function lightCover(now: number) {
         found.cover.flashlight?.shine((cursor.x - box.left) / box.width, (cursor.y - box.top) / box.height);
     }
     lit = found;
+
+    const band = cursor ? (document.elementFromPoint(cursor.x, cursor.y)?.closest('.band') ?? null) : null;
+    if (band !== cursorBand) {
+        cursorBand = band;
+        cursorInk = band ? themeColour('--color-accent', band) : accent;
+    }
 }
 
 // Only a mouse has a cursor for these to follow; a finger would cover them up.
@@ -350,6 +388,7 @@ function onPointerMove(event: PointerEvent) {
 }
 
 function onPointerDown(event: PointerEvent) {
+    lastPress = { x: event.clientX, y: event.clientY, at: performance.now() };
     if (event.pointerType !== 'mouse' || event.button !== 0) {
         return;
     }
@@ -387,6 +426,11 @@ export function attachPixelField(target: HTMLCanvasElement): () => void {
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('pointerout', onPointerOut, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
+    if (flood) {
+        // Painted before the browser gets to show the page underneath.
+        readTheme();
+        draw(performance.now());
+    }
 
     return () => {
         window.removeEventListener('resize', resize);
@@ -395,7 +439,10 @@ export function attachPixelField(target: HTMLCanvasElement): () => void {
         document.removeEventListener('pointerout', onPointerOut);
         window.removeEventListener('scroll', onScroll);
         cancelAnimationFrame(frame);
-        finishWipe();
+        // A page with no layout, such as the 404, brings its own field. A standing flood is picked up again there.
+        if (flood?.phase !== 'held') {
+            finishFlood();
+        }
         lit?.cover.flashlight?.dim();
         frame = 0;
         canvas = null;
@@ -415,36 +462,84 @@ export function setTracking(on: boolean) {
     wake();
 }
 
-/** Jumps a theme wipe that is still spreading to its end, so the page is never left waiting for it. */
-export function finishWipe() {
-    wipe?.whenCovered?.();
-    wipe = null;
+/** Jumps a flood that is still rising to its end, so the change it covers is never left waiting. */
+export function finishFlood() {
+    const current = flood;
+    flood = null;
+    if (current?.phase === 'rising') {
+        current.whenCovered();
+    }
 }
 
 /**
- * Floods the window with `colour` (`[r, g, b]`) from a point, calls `whenCovered`, then drains the same way.
+ * Floods the window with a theme's paper (`[r, g, b]`) from a point, calls `whenCovered`, then drains the same way.
  * Returns false without calling it when there is no field to draw on.
  */
 export function floodFrom(x: number, y: number, colour: [number, number, number], whenCovered: () => void): boolean {
     if (!canvas) {
         return false;
     }
-    wipe = { x: x / CELL, y: y / CELL, colour: pack(...colour), started: performance.now(), whenCovered };
-    wake();
+    startFlood(x, y, pack(...colour), THEME_FLOOD_MS, whenCovered, false);
 
     return true;
+}
+
+function startFlood(x: number, y: number, colour: number, ms: number, whenCovered: () => void, hold: boolean) {
+    finishFlood();
+    wake();
+    flood = { x: x / CELL, y: y / CELL, colour, ms, since: performance.now(), phase: 'rising', whenCovered, hold };
+}
+
+// A press older than this isn't what asked for the page that has just arrived.
+const PRESS_MS = 5_000;
+
+/** Where a page change starts from: the last press, the link the keyboard is on, or the middle of the window. */
+function pageOrigin(): { x: number; y: number } {
+    if (lastPress && performance.now() - lastPress.at < PRESS_MS) {
+        return lastPress;
+    }
+    const focused = document.activeElement?.closest('a, button')?.getBoundingClientRect();
+
+    return focused
+        ? { x: focused.left + focused.width / 2, y: focused.top + focused.height / 2 }
+        : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+}
+
+/** Floods the window with paper and resolves once it is covered. It stays covered until `uncoverPage`. */
+export function coverPage(): Promise<void> {
+    if (!canvas || flood?.phase === 'held') {
+        return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+        const { x, y } = pageOrigin();
+        wake();
+        startFlood(x, y, paper, PAGE_FLOOD_MS, resolve, true);
+        // Frames stop in a hidden tab; the page must not.
+        setTimeout(resolve, PAGE_FLOOD_MS * 3);
+    });
+}
+
+/** Drains the flood `coverPage` left standing. */
+export function uncoverPage() {
+    if (flood?.phase === 'held') {
+        flood.phase = 'draining';
+        flood.since = performance.now();
+    }
 }
 
 function between(low: number, high: number): number {
     return low + Math.random() * (high - low);
 }
 
-/** Kicks up a little dust along the bottom edge of something that has just landed. */
-export function puff(box: DOMRect) {
+/** Kicks up a little dust, in the band's ink, along the bottom edge of something that has just landed. */
+export function puff(landed: Element) {
     if (!canvas) {
         return;
     }
     wake();
+    const box = landed.getBoundingClientRect();
+    const dust = themeColour('--color-accent', landed);
     for (let index = 0; index < 44; index++) {
         const along = Math.random();
         particles.push({
@@ -456,7 +551,7 @@ export function puff(box: DOMRect) {
             age: 0,
             life: between(0.3, 0.75),
             size: 1,
-            colour: Math.random() < 0.75 ? accent : ink,
+            colour: Math.random() < 0.75 ? dust : ink,
         });
     }
 }
@@ -479,19 +574,18 @@ export function burst(x: number, y: number) {
             age: 0,
             life: between(0.6, 1.3),
             size: Math.random() < 0.4 ? 2 : 1,
-            colour: Math.random() < 0.8 ? accent : ink,
+            colour: pops[index % pops.length],
         });
     }
 }
 
-/** Square cobalt confetti over the whole window. */
+/** Square confetti in every ink over the whole window. */
 export function confetti() {
     if (!canvas) {
         return;
     }
     wake();
-    const brand = themeColour('--color-brand');
-    const colours = [brand, brand, accent, ink];
+    const colours = [themeColour('--color-brand'), ...pops];
     for (let index = 0; index < 260; index++) {
         particles.push({
             x: Math.random() * columns,

@@ -45,7 +45,7 @@ function useLandings(listens: ListenItem[], live: boolean) {
                 LANDING_MS,
             );
 
-            return setTimeout(() => puff(row.getBoundingClientRect()), LANDING_MS * TOUCHDOWN);
+            return setTimeout(() => puff(row), LANDING_MS * TOUCHDOWN);
         });
 
         return () => timers.forEach(clearTimeout);

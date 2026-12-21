@@ -1,10 +1,27 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
+import type { ComponentType } from 'react';
+import { coverForPage } from './lib/pageTransition';
+
+const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
 
 void createInertiaApp({
     serverHead: true,
     // The layout draws its own progress: the dither sweep bar in components/Dither.tsx.
     progress: false,
+    // Inertia waits for this before it swaps a page in, which is what lets the dither flood cover the old one first.
+    resolve: async (name, page) => {
+        const load = pages[`./pages/${name}.tsx`];
+        if (!load) {
+            throw new Error(`Page not found: ${name}`);
+        }
+        const module = await load();
+        if (page) {
+            await coverForPage(name, page.url);
+        }
+
+        return module.default;
+    },
 });
 
 if (typeof document !== 'undefined') {
