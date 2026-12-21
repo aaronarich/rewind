@@ -2,19 +2,19 @@ import { router, usePoll } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ListenItem, ListeningStats, NowPlayingItem } from '../types/rewind';
-import { formatDurationMs, formatHours } from '../types/rewind';
+import { formatHours } from '../types/rewind';
 import AlbumGrid from './AlbumTile';
-import { BandHeading, MetricGrid, PlayCountBadge, ProportionBar, RankLabel, SourceTag } from './Controls';
+import { BandHeading, MetricGrid, PlayCountBadge, ProportionBar, RankLabel } from './Controls';
 import { EmptyBand } from './Dither';
 import ListenList from './ListenList';
-import { MusicLink, albumHref, artistHref, trackHref } from './MusicLinks';
+import { MusicLink, artistHref, trackHref } from './MusicLinks';
+import NowPlaying from './NowPlaying';
 import SectionBand from './SectionBand';
-import TrackArtwork from './TrackArtwork';
 
 // The server asks Spotify what is playing every ten seconds. Asking the server twice as often keeps the page at
 // most a few seconds behind it; each refresh is a couple of kilobytes.
 const REFRESH_MS = 5_000;
-const LIVE_PROPS = ['now_playing', 'recent', 'stats', 'profile', 'spotify_last_synced_at'];
+const LIVE_PROPS = ['now_playing', 'recent', 'stats', 'profile', 'lifetime_listens', 'spotify_last_synced_at'];
 
 const RANGES = [
     { value: '7d', label: '7D' },
@@ -133,63 +133,7 @@ export default function ListeningReport({
                         ]}
                     />
 
-                    {now_playing && (
-                        <div className="flex min-w-0 flex-col border-t border-rule bg-paper lg:col-span-4 lg:border-t-0 lg:border-l">
-                            <div className="flex items-center justify-between border-b border-rule bg-brand px-4 py-2 text-white">
-                                <div className="flex items-center gap-2">
-                                    <span aria-hidden="true" className="inline-flex h-3 items-end gap-0.5">
-                                        <span className="eq-bar-1 h-full w-0.5 bg-white" />
-                                        <span className="eq-bar-2 h-full w-0.5 bg-white" />
-                                        <span className="eq-bar-3 h-full w-0.5 bg-white" />
-                                    </span>
-                                    <span className="font-mono text-xs font-medium uppercase">Now playing</span>
-                                </div>
-                                <SourceTag source={now_playing.source} className="border-white/40! text-white!" />
-                            </div>
-                            <div className="flex grow items-center gap-4 p-4">
-                                <TrackArtwork
-                                    src={now_playing.artwork_url}
-                                    alt={now_playing.release_name ?? now_playing.track_name}
-                                    artist={now_playing.artist_name}
-                                    size="lg"
-                                    accent
-                                />
-                                <div className="min-w-0 grow">
-                                    <p className="truncate text-base font-medium text-ink">
-                                        <MusicLink
-                                            href={trackHref(username, now_playing.artist_name, now_playing.track_name)}
-                                        >
-                                            {now_playing.track_name}
-                                        </MusicLink>
-                                    </p>
-                                    <p className="mt-0.5 truncate text-sm text-ink-muted">
-                                        <MusicLink href={artistHref(username, now_playing.artist_name)}>
-                                            {now_playing.artist_name}
-                                        </MusicLink>
-                                    </p>
-                                    {now_playing.release_name && (
-                                        <p className="mt-0.5 truncate font-mono text-xs text-ink-subtle">
-                                            <MusicLink
-                                                href={albumHref(
-                                                    username,
-                                                    now_playing.artist_name,
-                                                    now_playing.release_name,
-                                                )}
-                                            >
-                                                {now_playing.release_name}
-                                            </MusicLink>
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                            {now_playing.duration_ms && (
-                                <div className="flex items-center justify-between border-t border-rule px-4 py-1.5 font-mono text-xs text-ink-muted">
-                                    <span>Track length</span>
-                                    <span className="text-ink">{formatDurationMs(now_playing.duration_ms)}</span>
-                                </div>
-                            )}
-                        </div>
-                    )}
+                    {now_playing && <NowPlaying track={now_playing} username={username} />}
                 </div>
             </SectionBand>
 
@@ -281,7 +225,7 @@ export default function ListeningReport({
                 {recent.length === 0 ? (
                     (emptyRecent ?? <EmptyBand title="No scrobbles yet." />)
                 ) : (
-                    <ListenList listens={recent} username={username} />
+                    <ListenList listens={recent} username={username} live />
                 )}
             </SectionBand>
         </>

@@ -2,7 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::actions::stats::{StatsRange, compute_stats_cached};
+use crate::actions::stats::{StatsRange, compute_stats_cached, profile_summary_cached};
 use crate::models::{Listen, NowPlaying, SpotifyConnection, User};
 
 const TOP_CHART_SIZE: i64 = 10;
@@ -40,6 +40,7 @@ pub async fn show(
             stats,
             recent,
             range => range.as_str(),
+            lifetime_listens => profile_summary_cached(user.id).await?.total_listens,
             spotify_connected => spotify.is_some(),
             spotify_last_synced_at => spotify.and_then(|conn| conn.last_synced_at),
         },

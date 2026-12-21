@@ -4,6 +4,7 @@ import BrandMark from '../components/BrandMark';
 import { NavigationProgress } from '../components/Dither';
 import { PREFETCH } from '../components/MusicLinks';
 import ThemeToggle from '../components/ThemeToggle';
+import { WhimsyLayer, WhimsyToggle, useHoldToRewind } from '../components/Whimsy';
 import type { SharedUser } from '../types/rewind';
 
 interface PageProps {
@@ -29,6 +30,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const toast = page.flash?.toast;
     const currentPath = page.url.split('?')[0];
     const authPage = AUTH_PAGES[currentPath];
+    const holdToRewind = useHoldToRewind();
 
     const navItems = [
         { href: '/dashboard', label: 'Dashboard' },
@@ -43,7 +45,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <Link
                         href={user ? '/dashboard' : '/'}
                         {...PREFETCH}
-                        className="flex min-h-12 shrink-0 items-center gap-2.5 border-r border-rule px-5 text-sm font-medium text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
+                        {...holdToRewind}
+                        className="flex touch-manipulation select-none [-webkit-touch-callout:none] min-h-12 shrink-0 items-center gap-2.5 border-r border-rule px-5 text-sm font-medium text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
                     >
                         <BrandMark size="sm" />
                         <span>Rewind</span>
@@ -146,6 +149,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </div>
                 <div className="flex w-full items-stretch divide-x divide-rule border-t border-rule max-sm:*:flex-1 max-sm:*:justify-center sm:w-auto sm:border-t-0 sm:border-l">
                     <ThemeToggle className="px-4 py-3 sm:w-28 sm:justify-center sm:px-0" />
+                    <WhimsyToggle className="px-4 py-3 sm:w-28 sm:justify-center sm:px-0" />
                     {user && (
                         <Link
                             href="/settings"
@@ -155,11 +159,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             → API settings
                         </Link>
                     )}
-                    <div className="flex items-center px-4 py-3 font-mono sm:w-28 sm:justify-center sm:px-0">
+                    {/* The name is in the header too; on a phone the switches need the room more. */}
+                    <div className="hidden items-center px-4 py-3 font-mono sm:flex sm:w-28 sm:justify-center sm:px-0">
                         Rewind
                     </div>
                 </div>
             </footer>
+
+            <WhimsyLayer />
         </div>
     );
 }

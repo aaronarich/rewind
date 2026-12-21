@@ -4,6 +4,7 @@ import DitheredImage from '../components/DitheredImage';
 import ListeningReport from '../components/ListeningReport';
 import { LINK_WASH, PREFETCH } from '../components/MusicLinks';
 import SectionBand from '../components/SectionBand';
+import { useMilestones } from '../components/Whimsy';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem, ListeningStats, NowPlayingItem, SharedUser } from '../types/rewind';
 
@@ -34,6 +35,8 @@ function formatSince(iso: string | null): string {
 export default function Profile({ profile, now_playing, stats, recent, range }: Props) {
     const viewer = usePage<{ auth?: { user: SharedUser | null } }>().props.auth?.user ?? null;
     const isOwner = viewer?.username === profile.username;
+
+    useMilestones(profile.username, profile.total_listens);
 
     return (
         <>

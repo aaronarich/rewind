@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { largestCachedDither, paintDither, thumbnailSrc } from '../lib/dither';
+import { ditherSource, largestCachedDither, paintDither, thumbnailSrc } from '../lib/dither';
+import { whimsical } from '../lib/whimsy';
 import { DitherLoader, DitherSweepBar } from './Dither';
+
+// Resolutions a cover snaps through as it comes into focus, and how long it holds each one.
+const FOCUS_STEPS = [8, 16, 32, 64];
+const FOCUS_STEP_MS = 85;
 
 /** A cover shown large and undithered over the page, for touch screens where there is no hover. */
 function ArtworkLightbox({
@@ -22,11 +27,36 @@ function ArtworkLightbox({
     // The thumbnail this was opened from is already dithered; blown up, it holds the frame until the original lands.
     const [preview] = useState(() => largestCachedDither([src, thumbnailSrc(src)]));
 
+    const [focused, setFocused] = useState(() => !preview || !whimsical());
+
     useLayoutEffect(() => {
-        if (preview && previewRef.current) {
-            paintDither(previewRef.current, preview);
+        const canvas = previewRef.current;
+        if (!preview || !canvas) {
+            return;
         }
-    }, [preview]);
+        if (focused) {
+            paintDither(canvas, preview);
+            return;
+        }
+
+        // Pulled into focus from the dither already on hand, so it starts before the original has arrived.
+        const steps = FOCUS_STEPS.filter((pixels) => pixels < preview.width).map((pixels) =>
+            ditherSource(preview, preview.width, preview.height, pixels),
+        );
+        let step = 0;
+        paintDither(canvas, steps[0] ?? preview);
+        const timer = setInterval(() => {
+            step += 1;
+            if (step < steps.length) {
+                paintDither(canvas, steps[step]);
+            } else {
+                clearInterval(timer);
+                setFocused(true);
+            }
+        }, FOCUS_STEP_MS);
+
+        return () => clearInterval(timer);
+    }, [preview, focused]);
 
     useEffect(() => {
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -85,7 +115,7 @@ function ArtworkLightbox({
                         alt={title}
                         onLoad={() => setLoaded(true)}
                         className={`absolute inset-0 size-full object-cover transition-opacity duration-200 motion-reduce:transition-none ${
-                            loaded ? '' : 'opacity-0'
+                            loaded && focused ? '' : 'opacity-0'
                         }`}
                     />
                     {preview && !loaded && <DitherSweepBar className="absolute inset-x-0 top-0" />}

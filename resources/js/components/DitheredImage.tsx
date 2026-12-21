@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createFlashlight, registerCover } from '../lib/covers';
 import { cachedDither, ditherImage, paintDither, prefersReducedMotion } from '../lib/dither';
+import { useGameBoy, useWhimsical } from '../lib/whimsy';
 
 // loading: the picture is on its way and a dither placeholder stands in for it.
 // resolving: the dithered picture is fading in over the placeholder.
@@ -11,6 +13,7 @@ type Phase = 'loading' | 'resolving' | 'dithered' | 'plain' | 'missing';
  *
  * `className` sizes the box (it is always cropped square); `pixels` is the dither's resolution across it.
  * Hovering the picture, or any ancestor marked `group`, reveals the original; on touch screens pressing does.
+ * With whimsy on, a mouse is a flashlight instead: only the dither around the cursor clears (`lib/covers.ts`).
  * Pass `reveal={false}` to keep it dithered.
  */
 export default function DitheredImage(props: {
@@ -20,8 +23,10 @@ export default function DitheredImage(props: {
     className?: string;
     reveal?: boolean;
 }) {
-    // A different picture starts over from the placeholder instead of showing the last one's pixels.
-    return <Dithered key={`${props.pixels}|${props.src}`} {...props} />;
+    const gameBoy = useGameBoy();
+
+    // A different picture, or palette, starts over from the placeholder instead of showing the last one's pixels.
+    return <Dithered key={`${props.pixels}|${gameBoy}|${props.src}`} {...props} />;
 }
 
 function Dithered({
@@ -45,12 +50,33 @@ function Dithered({
     // Reading pixels back needs CORS approval for covers served from another origin (Spotify's CDN). One request
     // made that way serves both the picture and its dither; a host that refuses is asked again without it.
     const [cors, setCors] = useState(true);
+    const [source, setSource] = useState(warm);
+    const whimsical = useWhimsical();
 
     useLayoutEffect(() => {
         if (warm && canvasRef.current) {
             paintDither(canvasRef.current, warm);
         }
     }, [warm]);
+
+    // Lets the pixel field find this cover under the cursor, to light it up and to borrow its colours.
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas || !source || !whimsical || phase !== 'dithered') {
+            return;
+        }
+        const unregister = registerCover(canvas, {
+            source,
+            flashlight: reveal ? createFlashlight(canvas, source) : undefined,
+        });
+
+        return () => {
+            unregister();
+            // The lamp may have been on; put back whatever it had cleared.
+            canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+            paintDither(canvas, source);
+        };
+    }, [source, whimsical, phase, reveal]);
 
     const onLoad = () => {
         const image = imageRef.current;
@@ -63,7 +89,9 @@ function Dithered({
             return;
         }
         try {
-            paintDither(canvas, ditherImage(image, src, pixels));
+            const picture = ditherImage(image, src, pixels);
+            paintDither(canvas, picture);
+            setSource(picture);
             setPhase(prefersReducedMotion() ? 'dithered' : 'resolving');
         } catch {
             setPhase('plain');
@@ -119,7 +147,9 @@ function Dithered({
                     phase === 'loading' ? 'opacity-0' : phase === 'resolving' ? 'animate-resolve' : ''
                 } ${
                     reveal && phase === 'dithered'
-                        ? 'transition-opacity duration-200 group-hover:opacity-0 group-active:opacity-0 hover:opacity-0 active:opacity-0 motion-reduce:transition-none'
+                        ? `transition-opacity duration-200 group-active:opacity-0 active:opacity-0 motion-reduce:transition-none ${
+                              whimsical ? '' : 'group-hover:opacity-0 hover:opacity-0'
+                          }`
                         : ''
                 }`}
             />

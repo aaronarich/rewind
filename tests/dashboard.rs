@@ -34,6 +34,34 @@ async fn dashboard_shows_at_most_ten_most_recent_tracks(app: Application) -> lar
 }
 
 #[laravel::test]
+async fn dashboard_counts_every_play_whatever_the_range(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let now = laravel::now().timestamp();
+
+    for days_ago in [1, 400, 800] {
+        create!(Listen {
+            user_id: user.id,
+            artist_name: "Radiohead",
+            track_name: format!("Track {days_ago}"),
+            source: "spotify",
+            played_at: now.minus((days_ago * 24).hours()),
+            ..
+        })
+        .await?;
+    }
+
+    app.get("/dashboard?range=7d")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("stats.total_listens", 1)
+        .equals("lifetime_listens", 3);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn dashboard_ranks_the_top_eight_albums_with_their_artwork(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let base = laravel::now().timestamp();
