@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::TokenMismatch;
 use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 
@@ -6,9 +7,11 @@ use crate::http::middleware::{HandleInertiaRequests, cache_immutable_assets};
 use crate::models::User;
 use crate::routes;
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
@@ -33,15 +36,16 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .with_errors(|errors, _| {
-            errors.respond(|response, _error, request| {
-                if response.status() == 419 && request.header("X-Inertia").is_some() {
-                    return Redirect::back()
-                        .status(303)
-                        .with("status", "Your session expired. Please try again.")
-                        .into_response();
+            errors.render(|_: &TokenMismatch, request, _| {
+                if request.header("X-Inertia").is_some() {
+                    return Some(
+                        Redirect::back()
+                            .status(303)
+                            .with("status", "Your session expired. Please try again."),
+                    );
                 }
 
-                response
+                None
             });
         })
 }

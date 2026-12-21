@@ -34,7 +34,7 @@ pub async fn backfill_artwork(
             outcome.lookups, release.artist_name, release.release_name
         ));
 
-        if done % SUMMARY_EVERY == 0 && done < outcome.lookups {
+        if done.is_multiple_of(SUMMARY_EVERY) && done < outcome.lookups {
             console.info(format!("{done}/{} looked up ({}).", outcome.lookups, tally(outcome)));
         }
     })

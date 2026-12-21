@@ -39,7 +39,7 @@ pub async fn backfill_lengths(
             outcome.lookups, release.artist_name, release.release_name
         ));
 
-        if done % SUMMARY_EVERY == 0 && done < outcome.lookups {
+        if done.is_multiple_of(SUMMARY_EVERY) && done < outcome.lookups {
             console.info(format!(
                 "{done}/{} looked up ({}), {} listens updated.",
                 outcome.lookups,
