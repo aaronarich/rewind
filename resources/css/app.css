@@ -13,12 +13,14 @@
         sans-serif;
     --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    --color-brand: #2732ff;
-    --color-brand-hover: #1a23d9;
-    --color-brand-soft: #eef0ff;
-    --color-brand-tint: #f5f7ff;
+    --color-brand: #0057a8;
+    --color-brand-hover: #00468a;
+    --color-brand-soft: #e8f0f7;
+    --color-brand-tint: #f5f8fb;
     /* brand is for fills that carry white text; accent is for text, borders and outlines drawn on paper. */
-    --color-accent: #2732ff;
+    --color-accent: #0057a8;
+    /* The same colour at full strength, for flat shapes only: bars, pixels and placeholders, never text. */
+    --color-pop: #0057a8;
     --color-paper: #ffffff;
     --color-ink: #000000;
     --color-ink-muted: #4b4b52;
@@ -95,25 +97,24 @@
         color-scheme: light;
     }
 
-    /*
-     * The inks that take turns as the accent down a page (see .band). Deep enough here to read as text on white;
-     * dark mode has the same three turned up to full brightness.
-     */
+    /* Dick Bruna's box of paints: four flat primaries that take turns down a page (see .band). */
     html {
-        --pop-pink: #d1006c;
-        --pop-orange: #bf4000;
-        --pop-mint: #00775a;
+        --pop-blue: #0057a8;
+        --pop-red: #e5371b;
+        --pop-green: #00853f;
+        --pop-yellow: #ffd200;
     }
 
-    /* Cobalt is too dim to read on black, so dark mode keeps it for fills and takes acid lime as its first accent. */
+    /* On black his yellow leads, and the other three are mixed a little lighter so they still read as text. */
     html.dark {
-        --pop-pink: #ff6bb5;
-        --pop-orange: #ff9a3d;
-        --pop-mint: #3df2b4;
-        --color-brand-hover: #3d47ff;
+        --pop-blue: #4aa3e8;
+        --pop-red: #ff5a3c;
+        --pop-green: #2fb865;
+        --color-brand-hover: #0a6cc4;
         --color-brand-soft: color-mix(in srgb, var(--color-accent) 18%, var(--color-paper));
         --color-brand-tint: color-mix(in srgb, var(--color-accent) 9%, var(--color-paper));
-        --color-accent: #d4ff3a;
+        --color-accent: var(--pop-yellow);
+        --color-pop: var(--pop-yellow);
         --color-paper: #0a0a0b;
         --color-ink: #f2f2f3;
         --color-ink-muted: #a1a1aa;
@@ -124,33 +125,56 @@
     }
 
     ::selection {
-        background-color: #2732ff;
+        background-color: var(--color-brand);
         color: #ffffff;
     }
 }
 
-/* Bands take turns with the inks, starting from the theme's own accent, so no two neighbours share one. */
+/*
+ * Bands take turns with the paints, starting from the theme's own, so no two neighbours share one. In light the text
+ * colours are a shade deeper than the flat ones. Yellow can't be read on white at any strength, so its band is printed
+ * the way the books are: black on yellow.
+ */
+.band {
+    --color-brand-soft: color-mix(in srgb, var(--color-pop) 9%, var(--color-paper));
+    --color-brand-tint: color-mix(in srgb, var(--color-pop) 4%, var(--color-paper));
+}
+
 .band:nth-of-type(4n + 2) {
-    --color-accent: var(--pop-pink);
+    --color-accent: #cf2a14;
+    --color-pop: var(--pop-red);
 }
 
 .band:nth-of-type(4n + 3) {
-    --color-accent: var(--pop-orange);
+    --color-accent: #007a3d;
+    --color-pop: var(--pop-green);
 }
 
 .band:nth-of-type(4n) {
-    --color-accent: var(--pop-mint);
-}
-
-/* Worked out again in every band, because an inherited mix would keep the page's accent. */
-.band {
-    --color-brand-soft: color-mix(in srgb, var(--color-accent) 9%, var(--color-paper));
-    --color-brand-tint: color-mix(in srgb, var(--color-accent) 4%, var(--color-paper));
+    --color-accent: var(--color-ink);
+    --color-pop: var(--pop-yellow);
+    --color-brand-soft: color-mix(in srgb, var(--color-pop) 45%, var(--color-paper));
+    --color-brand-tint: color-mix(in srgb, var(--color-pop) 14%, var(--color-paper));
 }
 
 .dark .band {
-    --color-brand-soft: color-mix(in srgb, var(--color-accent) 18%, var(--color-paper));
-    --color-brand-tint: color-mix(in srgb, var(--color-accent) 9%, var(--color-paper));
+    --color-brand-soft: color-mix(in srgb, var(--color-pop) 18%, var(--color-paper));
+    --color-brand-tint: color-mix(in srgb, var(--color-pop) 9%, var(--color-paper));
+}
+
+.dark .band:nth-of-type(4n + 2) {
+    --color-accent: var(--pop-red);
+}
+
+.dark .band:nth-of-type(4n + 3) {
+    --color-accent: var(--pop-green);
+}
+
+.dark .band:nth-of-type(4n) {
+    --color-accent: var(--pop-blue);
+    --color-pop: var(--pop-blue);
+    --color-brand-soft: color-mix(in srgb, var(--color-pop) 18%, var(--color-paper));
+    --color-brand-tint: color-mix(in srgb, var(--color-pop) 9%, var(--color-paper));
 }
 
 @utility vertical-label {
@@ -269,7 +293,7 @@
 /* Where a cover will be: a flat 50% dither of the brand tint, breathing while the picture is on its way. */
 .dither-placeholder {
     background-color: var(--color-surface);
-    --dither-ink: color-mix(in srgb, var(--color-accent) 20%, transparent);
+    --dither-ink: color-mix(in srgb, var(--color-pop) 24%, transparent);
     background-image: conic-gradient(var(--dither-ink) 25%, transparent 0 50%, var(--dither-ink) 0 75%, transparent 0);
     background-size: 4px 4px;
 }

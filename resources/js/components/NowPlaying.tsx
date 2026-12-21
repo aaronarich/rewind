@@ -303,7 +303,7 @@ function Playhead({ startedAt, durationMs }: { startedAt: string; durationMs: nu
                 height={HEADROOM + BAR_ROWS}
                 onPointerEnter={() => (hopped.current = performance.now())}
                 onPointerDown={() => (hopped.current = performance.now())}
-                className="block w-full text-accent [image-rendering:pixelated]"
+                className="block w-full text-pop [image-rendering:pixelated]"
                 style={{ height: (HEADROOM + BAR_ROWS) * PLAYHEAD_CELL }}
             />
             <div className="mt-1.5 flex items-center justify-between font-mono text-xs text-ink-muted tabular-nums">

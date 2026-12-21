@@ -89,7 +89,7 @@ export function RankLabel({ rank, className = '' }: { rank: number; className?: 
     );
 }
 
-/** Bordered cobalt play-count chip at the end of a ranked row. */
+/** Bordered play-count chip at the end of a ranked row. */
 export function PlayCountBadge({ plays }: { plays: number }) {
     return (
         <span
@@ -110,7 +110,7 @@ export function ProportionBar({ value, peak, className = 'h-2' }: { value: numbe
         <div aria-hidden="true" className={`w-full overflow-hidden bg-brand-soft ${className}`}>
             {/* Scaled rather than resized, so a changing chart animates without laying the row out again. */}
             <div
-                className="size-full origin-left bg-accent transition-transform duration-300 motion-reduce:transition-none"
+                className="size-full origin-left bg-pop transition-transform duration-300 motion-reduce:transition-none"
                 style={{ transform: `scaleX(${fraction})` }}
             />
         </div>

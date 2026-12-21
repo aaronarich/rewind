@@ -10,7 +10,7 @@ const CELLS = Array.from({ length: 16 }, (_, index) => index);
 
 /**
  * Rewind's loading mark: a 4×4 block of pixels that fills in Bayer threshold order and drains in the same order.
- * It takes the current text colour's place, so it reads on a cobalt button (`text-white`) as well as on paper.
+ * It takes the current text colour's place, so it reads on a blue button (`text-white`) as well as on paper.
  */
 export function DitherLoader({
     size = 32,
@@ -39,7 +39,7 @@ export function DitherLoader({
 
 const SWEEP_PIXEL = 2;
 const SWEEP_SECONDS = 1.3;
-const BRAND = [0x27, 0x32, 0xff];
+const BRAND = [0x00, 0x57, 0xa8];
 
 /** Draws the sweep on `canvas` until the returned function is called. */
 function runSweep(canvas: HTMLCanvasElement): () => void {
@@ -102,7 +102,7 @@ function runSweep(canvas: HTMLCanvasElement): () => void {
 }
 
 /**
- * Indeterminate progress strip: a cobalt comet whose tail is an ordered-dither gradient, sweeping left to right.
+ * Indeterminate progress strip: a blue comet whose tail is an ordered-dither gradient, sweeping left to right.
  * Shown while something already on screen is being refreshed or replaced.
  */
 export function DitherSweepBar({ className = '' }: { className?: string }) {

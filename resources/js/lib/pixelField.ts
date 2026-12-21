@@ -70,12 +70,12 @@ let last = 0;
 let accent = 0;
 let ink = 0;
 let paper = 0;
-// Every accent the theme has, for things that belong to no one band.
+// All four paints, for things that belong to no one band.
 let pops: number[] = [];
 
 let cursor: { x: number; y: number } | null = null;
 let cursorMoved = false;
-// The accent of the band the cursor is over, which its tail and ripples are drawn in.
+// The paint of the band the cursor is over, which its tail and ripples are drawn in.
 let cursorBand: Element | null = null;
 let cursorInk = 0;
 // Where the last press landed, by mouse, pen or finger: the next page floods in from there.
@@ -96,11 +96,11 @@ function themeColour(name: string, within: Element = document.documentElement): 
 }
 
 function readTheme() {
-    accent = themeColour('--color-accent');
+    accent = themeColour('--color-pop');
     ink = themeColour('--color-ink');
     paper = themeColour('--color-paper');
-    pops = [accent, ...['--pop-pink', '--pop-orange', '--pop-mint'].map((name) => themeColour(name))];
-    cursorInk = cursorBand?.isConnected ? themeColour('--color-accent', cursorBand) : accent;
+    pops = ['--pop-blue', '--pop-red', '--pop-green', '--pop-yellow'].map((name) => themeColour(name));
+    cursorInk = cursorBand?.isConnected ? themeColour('--color-pop', cursorBand) : accent;
 }
 
 function resize() {
@@ -368,7 +368,7 @@ function lightCover(now: number) {
     const band = cursor ? (document.elementFromPoint(cursor.x, cursor.y)?.closest('.band') ?? null) : null;
     if (band !== cursorBand) {
         cursorBand = band;
-        cursorInk = band ? themeColour('--color-accent', band) : accent;
+        cursorInk = band ? themeColour('--color-pop', band) : accent;
     }
 }
 
@@ -539,7 +539,7 @@ export function puff(landed: Element) {
     }
     wake();
     const box = landed.getBoundingClientRect();
-    const dust = themeColour('--color-accent', landed);
+    const dust = themeColour('--color-pop', landed);
     for (let index = 0; index < 44; index++) {
         const along = Math.random();
         particles.push({
@@ -585,7 +585,7 @@ export function confetti() {
         return;
     }
     wake();
-    const colours = [themeColour('--color-brand'), ...pops];
+    const colours = pops;
     for (let index = 0; index < 260; index++) {
         particles.push({
             x: Math.random() * columns,

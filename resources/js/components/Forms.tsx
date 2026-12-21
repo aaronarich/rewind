@@ -40,7 +40,7 @@ export function Field({
     );
 }
 
-/** The bordered card with a cobalt title bar that holds a sign-in or registration form. */
+/** The bordered card with a blue title bar that holds a sign-in or registration form. */
 export function AuthCard({
     title,
     tag,
