@@ -2,7 +2,10 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { LibraryOwner, PlaySummary, SharedUser, TrackPlays, YearPlays } from '../types/rewind';
 import { formatDate, formatDurationMs, formatPlays } from '../types/rewind';
-import { LINK_WASH, MusicLink, albumHref, trackHref } from './MusicLinks';
+import { BandHeading, MetricGrid, PlayCountBadge, RankLabel, TagLink } from './Controls';
+import type { Metric } from './Controls';
+import { LINK_WASH, MusicLink, PREFETCH, albumHref, trackHref } from './MusicLinks';
+import { PagedSection } from './Paging';
 import SectionBand from './SectionBand';
 import TrackArtwork from './TrackArtwork';
 
@@ -20,7 +23,7 @@ export function Breadcrumbs({ owner, trail }: { owner: LibraryOwner; trail: Crum
         <nav aria-label="Breadcrumb" className="border-b border-rule bg-paper px-4 py-3 text-sm text-ink sm:px-5">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
-                    <Link href={home} className={`font-mono text-xs text-accent ${LINK_WASH}`}>
+                    <Link href={home} {...PREFETCH} className={`font-mono text-xs text-accent ${LINK_WASH}`}>
                         @{owner.username}
                     </Link>
                 </li>
@@ -30,7 +33,11 @@ export function Breadcrumbs({ owner, trail }: { owner: LibraryOwner; trail: Crum
                             →
                         </span>
                         {crumb.href ? (
-                            <Link href={crumb.href} className={`truncate font-medium text-ink ${LINK_WASH}`}>
+                            <Link
+                                href={crumb.href}
+                                {...PREFETCH}
+                                className={`truncate font-medium text-ink ${LINK_WASH}`}
+                            >
                                 {crumb.label}
                             </Link>
                         ) : (
@@ -45,20 +52,6 @@ export function Breadcrumbs({ owner, trail }: { owner: LibraryOwner; trail: Crum
     );
 }
 
-export interface Stat {
-    label: string;
-    value: string;
-    accent?: boolean;
-}
-
-// The same rules as the Overview cells: a 2×2 block on phones, one row of four from `sm` up.
-const STAT_RULES = [
-    'border-b border-rule sm:border-b-0',
-    'border-b border-l border-rule sm:border-b-0 sm:border-l-0',
-    '',
-    'border-l border-rule sm:border-l-0',
-];
-
 /** The title block and four headline numbers that open an artist, album or track page. */
 export function LibraryHeader({
     kind,
@@ -71,7 +64,7 @@ export function LibraryHeader({
     title: string;
     byline?: ReactNode;
     summary: PlaySummary;
-    stats: Stat[];
+    stats: Metric[];
 }) {
     return (
         <SectionBand label={kind}>
@@ -88,22 +81,7 @@ export function LibraryHeader({
                     </p>
                 </div>
             </div>
-            <dl className="grid grow grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-rule">
-                {stats.map((stat, index) => (
-                    <div key={stat.label} className={`flex flex-col justify-between p-5 sm:p-6 ${STAT_RULES[index]}`}>
-                        <dt className={`font-mono text-xs uppercase ${stat.accent ? 'text-accent' : 'text-ink-muted'}`}>
-                            {stat.label}
-                        </dt>
-                        <dd
-                            className={`mt-6 text-3xl font-normal tracking-tight tabular-nums sm:text-4xl ${
-                                stat.accent ? 'text-accent' : 'text-ink'
-                            }`}
-                        >
-                            {stat.value}
-                        </dd>
-                    </div>
-                ))}
-            </dl>
+            <MetricGrid metrics={stats} />
         </SectionBand>
     );
 }
@@ -130,29 +108,20 @@ export function YearChart({
 
     return (
         <SectionBand label="By year">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-5 py-3 sm:px-6">
-                <h2 className="text-base font-medium text-ink">
-                    Plays by year
-                    {selectedYear !== null && (
-                        <span className="ml-2 font-mono text-xs font-normal text-accent">{selectedYear}</span>
-                    )}
-                </h2>
-                <div className="flex items-center gap-3">
-                    {yearHref && selectedYear !== null ? (
-                        <Link
-                            href={yearHref(null)}
-                            preserveScroll
-                            className="border border-rule px-2 py-0.5 font-mono text-xs text-ink uppercase transition-colors hover:border-accent hover:bg-brand-soft hover:text-accent focus-visible:border-accent focus-visible:bg-brand-soft focus-visible:text-accent focus-visible:outline-none"
-                        >
-                            All years
-                        </Link>
-                    ) : (
-                        <span className="font-mono text-xs text-ink-muted uppercase">
-                            {yearHref ? 'Select a year' : 'Plays'}
-                        </span>
-                    )}
-                </div>
-            </div>
+            <BandHeading
+                title="Plays by year"
+                note={selectedYear !== null ? <span className="text-accent">{selectedYear}</span> : undefined}
+            >
+                {yearHref && selectedYear !== null ? (
+                    <TagLink href={yearHref(null)} preserveScroll {...PREFETCH}>
+                        All years
+                    </TagLink>
+                ) : yearHref ? (
+                    'Select a year'
+                ) : (
+                    'Plays'
+                )}
+            </BandHeading>
             <ol className="flex h-44 items-stretch gap-px px-5 pt-8 pb-4 sm:gap-1 sm:px-6">
                 {span.map((year) => {
                     const plays = byYear.get(year) ?? 0;
@@ -209,6 +178,7 @@ export function YearChart({
                                 <Link
                                     href={yearHref(isSelected ? null : year)}
                                     preserveScroll
+                                    {...PREFETCH}
                                     aria-label={`${year}: ${formatPlays(plays)}${isSelected ? ', selected' : ''}`}
                                     aria-current={isSelected ? 'true' : undefined}
                                     className={`group flex min-w-0 flex-1 flex-col items-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
@@ -258,58 +228,54 @@ export function TrackChart({
 
     return (
         <SectionBand label={label}>
-            <div className="flex items-baseline justify-between border-b border-rule px-5 py-3 sm:px-6">
-                <h2 className="text-base font-medium text-ink">
-                    {heading}
-                    {total > tracks.length && (
-                        <span className="ml-2 font-mono text-xs font-normal text-ink-muted">
-                            top {tracks.length} of {total.toLocaleString()}
-                        </span>
-                    )}
-                </h2>
-                <span className="font-mono text-xs text-ink-muted uppercase">Plays</span>
-            </div>
-            <ol className="divide-y divide-rule/15">
-                {tracks.map((track, index) => (
-                    <li
-                        key={track.track_name}
-                        className="group relative flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-brand-tint sm:px-6"
-                    >
-                        <div
-                            aria-hidden="true"
-                            className="absolute bottom-0 left-0 h-0.5 bg-brand"
-                            style={{ width: `${(track.plays / peak) * 100}%` }}
-                        />
-                        <div className="flex min-w-0 items-center gap-3">
-                            <span className="w-6 shrink-0 font-mono text-xs text-ink-subtle group-hover:text-accent">
-                                {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-ink group-hover:text-accent">
-                                    <MusicLink href={trackHref(username, artist, track.track_name)}>
-                                        {track.track_name}
-                                    </MusicLink>
-                                </p>
-                                {showAlbum && track.release_name && (
-                                    <p className="truncate text-xs text-ink-muted">
-                                        <MusicLink href={albumHref(username, artist, track.release_name)}>
-                                            {track.release_name}
-                                        </MusicLink>
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-4">
-                            <span className="hidden font-mono text-xs text-ink-muted tabular-nums sm:inline">
-                                {formatDurationMs(track.duration_ms)}
-                            </span>
-                            <span className="min-w-10 border border-accent bg-brand-soft px-2 py-0.5 text-center font-mono text-xs font-medium text-accent tabular-nums">
-                                {track.plays}
-                            </span>
-                        </div>
-                    </li>
-                ))}
-            </ol>
+            <BandHeading
+                title={heading}
+                note={total > tracks.length ? `top ${tracks.length} of ${total.toLocaleString()}` : undefined}
+            >
+                Plays
+            </BandHeading>
+            <PagedSection items={tracks} noun="tracks">
+                {(page, offset) => (
+                    <ol start={offset + 1} className="divide-y divide-rule/15">
+                        {page.map((track, index) => (
+                            <li
+                                key={track.track_name}
+                                className="group relative flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-brand-tint sm:px-6"
+                            >
+                                {/* Scaled against the most played track of the whole list, not of this page. */}
+                                <div
+                                    aria-hidden="true"
+                                    className="absolute bottom-0 left-0 h-0.5 bg-brand"
+                                    style={{ width: `${(track.plays / peak) * 100}%` }}
+                                />
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <RankLabel rank={offset + index + 1} />
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium text-ink">
+                                            <MusicLink href={trackHref(username, artist, track.track_name)}>
+                                                {track.track_name}
+                                            </MusicLink>
+                                        </p>
+                                        {showAlbum && track.release_name && (
+                                            <p className="truncate text-xs text-ink-muted">
+                                                <MusicLink href={albumHref(username, artist, track.release_name)}>
+                                                    {track.release_name}
+                                                </MusicLink>
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-4">
+                                    <span className="hidden font-mono text-xs text-ink-muted tabular-nums sm:inline">
+                                        {formatDurationMs(track.duration_ms)}
+                                    </span>
+                                    <PlayCountBadge plays={track.plays} />
+                                </div>
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </PagedSection>
         </SectionBand>
     );
 }

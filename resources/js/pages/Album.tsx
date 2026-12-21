@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { BandHeading } from '../components/Controls';
 import { Breadcrumbs, LibraryHeader, TrackChart, YearChart } from '../components/LibraryParts';
 import ListenList from '../components/ListenList';
 import { MusicLink, artistHref } from '../components/MusicLinks';
@@ -19,7 +20,7 @@ export default function Album({ owner, artist, album, report }: Props) {
     const artistPage = artistHref(owner.username, artist);
 
     return (
-        <AppLayout>
+        <>
             <Head title={`${album} by ${artist} — @${owner.username} — Rewind`} />
 
             <Breadcrumbs owner={owner} trail={[{ label: artist, href: artistPage }, { label: album }]} />
@@ -56,11 +57,11 @@ export default function Album({ owner, artist, album, report }: Props) {
             />
 
             <SectionBand label="Recent" last>
-                <div className="border-b border-rule px-5 py-3 sm:px-6">
-                    <h2 className="text-base font-medium text-ink">Recent scrobbles</h2>
-                </div>
+                <BandHeading title="Recent scrobbles" />
                 <ListenList listens={report.recent} username={owner.username} />
             </SectionBand>
-        </AppLayout>
+        </>
     );
 }
+
+Album.layout = AppLayout;

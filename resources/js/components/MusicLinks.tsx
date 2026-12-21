@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 // Names go in the query string, not the path: "AC/DC" and "Either/Or" would otherwise read as extra path segments.
@@ -18,6 +19,14 @@ export function trackHref(username: string, artist: string, track: string): stri
 export const LINK_WASH =
     'box-decoration-clone -mx-1 px-1 py-0.5 transition-colors hover:bg-brand-soft hover:text-accent focus-visible:bg-brand-soft focus-visible:text-accent focus-visible:outline-none';
 
+// A link someone rests on is fetched before they click, so most of the library opens at once. The copy counts
+// as fresh for ten seconds; for the rest of a minute it is still shown at once but refreshed behind the click.
+// Prefetches are ordinary page requests; the library routes' rate limit has room for a hovering mouse.
+export const PREFETCH = { prefetch: true, cacheFor: ['10s', '1m'] } satisfies Pick<
+    InertiaLinkProps,
+    'prefetch' | 'cacheFor'
+>;
+
 export function MusicLink({
     href,
     children,
@@ -28,7 +37,7 @@ export function MusicLink({
     className?: string;
 }) {
     return (
-        <Link href={href} className={`${LINK_WASH} ${className}`}>
+        <Link href={href} {...PREFETCH} className={`${LINK_WASH} ${className}`}>
             {children}
         </Link>
     );

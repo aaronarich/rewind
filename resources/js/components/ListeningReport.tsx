@@ -1,9 +1,11 @@
 import { router, usePoll } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ListenItem, ListeningStats, NowPlayingItem } from '../types/rewind';
 import { formatDurationMs, formatHours } from '../types/rewind';
 import AlbumGrid from './AlbumTile';
+import { BandHeading, MetricGrid, PlayCountBadge, ProportionBar, RankLabel, SourceTag } from './Controls';
+import { EmptyBand } from './Dither';
 import ListenList from './ListenList';
 import { MusicLink, albumHref, artistHref, trackHref } from './MusicLinks';
 import SectionBand from './SectionBand';
@@ -69,8 +71,24 @@ export default function ListeningReport({
         };
     }, []);
 
+    // The pressed range lights up at once; the numbers follow when the server answers.
+    const [pendingRange, setPendingRange] = useState<string | null>(null);
+    const shownRange = pendingRange ?? range;
+
     function selectRange(nextRange: string) {
-        router.get(path, { range: nextRange }, { preserveState: true, preserveScroll: true });
+        if (nextRange === shownRange) {
+            return;
+        }
+        router.get(
+            path,
+            { range: nextRange },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onStart: () => setPendingRange(nextRange),
+                onFinish: () => setPendingRange(null),
+            },
+        );
     }
 
     return (
@@ -89,8 +107,9 @@ export default function ListeningReport({
                             key={item.value}
                             type="button"
                             onClick={() => selectRange(item.value)}
+                            aria-pressed={shownRange === item.value}
                             className={`cursor-pointer border-l border-rule first:border-l-0 px-2 py-3 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:w-14 sm:flex-none sm:px-0 ${
-                                range === item.value
+                                shownRange === item.value
                                     ? 'bg-brand font-medium text-white'
                                     : 'bg-paper text-ink hover:bg-brand-tint hover:text-accent'
                             }`}
@@ -104,36 +123,15 @@ export default function ListeningReport({
             {/* Band 1: Metrics & Now Playing frame */}
             <SectionBand label="Overview">
                 <div className={`grid grow grid-cols-1 ${now_playing ? 'lg:grid-cols-12' : ''}`}>
-                    <div
-                        className={`${
-                            now_playing ? 'lg:col-span-8' : ''
-                        } grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-rule`}
-                    >
-                        <div className="flex flex-col justify-between border-b border-rule p-5 sm:border-b-0 sm:p-6">
-                            <p className="font-mono text-xs text-ink-muted uppercase">Scrobbles</p>
-                            <p className="mt-6 text-4xl font-normal tracking-tight text-ink tabular-nums">
-                                {stats.total_listens.toLocaleString()}
-                            </p>
-                        </div>
-                        <div className="flex flex-col justify-between border-b border-l border-rule p-5 sm:border-b-0 sm:border-l-0 sm:p-6">
-                            <p className="font-mono text-xs text-ink-muted uppercase">Artists</p>
-                            <p className="mt-6 text-4xl font-normal tracking-tight text-ink tabular-nums">
-                                {stats.unique_artists.toLocaleString()}
-                            </p>
-                        </div>
-                        <div className="flex flex-col justify-between p-5 sm:p-6">
-                            <p className="font-mono text-xs text-ink-muted uppercase">Tracks</p>
-                            <p className="mt-6 text-4xl font-normal tracking-tight text-ink tabular-nums">
-                                {stats.unique_tracks.toLocaleString()}
-                            </p>
-                        </div>
-                        <div className="flex flex-col justify-between border-l border-rule p-5 sm:border-l-0 sm:p-6">
-                            <p className="font-mono text-xs text-accent uppercase">Listening time</p>
-                            <p className="mt-6 text-4xl font-normal tracking-tight text-accent tabular-nums">
-                                {formatHours(stats.total_listening_ms)}
-                            </p>
-                        </div>
-                    </div>
+                    <MetricGrid
+                        className={now_playing ? 'lg:col-span-8' : ''}
+                        metrics={[
+                            { label: 'Scrobbles', value: stats.total_listens.toLocaleString() },
+                            { label: 'Artists', value: stats.unique_artists.toLocaleString() },
+                            { label: 'Tracks', value: stats.unique_tracks.toLocaleString() },
+                            { label: 'Listening time', value: formatHours(stats.total_listening_ms), accent: true },
+                        ]}
+                    />
 
                     {now_playing && (
                         <div className="flex min-w-0 flex-col border-t border-rule bg-paper lg:col-span-4 lg:border-t-0 lg:border-l">
@@ -146,7 +144,7 @@ export default function ListeningReport({
                                     </span>
                                     <span className="font-mono text-xs font-medium uppercase">Now playing</span>
                                 </div>
-                                <span className="font-mono text-xs text-white/90">{now_playing.source}</span>
+                                <SourceTag source={now_playing.source} className="border-white/40! text-white!" />
                             </div>
                             <div className="flex grow items-center gap-4 p-4">
                                 <TrackArtwork
@@ -198,65 +196,50 @@ export default function ListeningReport({
             {/* Band 2: Top Artists & Top Tracks */}
             <SectionBand label="Top charts">
                 <div className="grid grow grid-cols-1 divide-y divide-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                    <div className="min-w-0 p-5 sm:p-6">
-                        <div className="flex items-baseline justify-between border-b border-rule pb-3">
-                            <h2 className="text-base font-medium text-ink">Top artists</h2>
-                            <span className="font-mono text-xs text-ink-muted uppercase">Plays</span>
-                        </div>
+                    <div className="flex min-w-0 flex-col">
+                        <BandHeading title="Top artists">Plays</BandHeading>
                         {stats.top_artists.length === 0 ? (
-                            <p className="mt-5 text-sm text-ink-muted">No listens recorded for this range yet.</p>
+                            <EmptyBand title="No artists in this range yet." compact />
                         ) : (
-                            <ul className="mt-5 space-y-4">
+                            <ol className="space-y-4 p-5 sm:p-6">
                                 {stats.top_artists.map((artist, index) => (
                                     <li key={artist.artist_name} className="group space-y-1.5">
                                         <div className="flex items-baseline justify-between gap-3 text-sm">
-                                            <span className="truncate text-ink">
-                                                <span className="mr-2.5 font-mono text-xs text-ink-subtle group-hover:text-accent">
-                                                    {String(index + 1).padStart(2, '0')}
+                                            <span className="flex min-w-0 items-baseline gap-1 text-ink">
+                                                <RankLabel rank={index + 1} />
+                                                <span className="truncate">
+                                                    <MusicLink
+                                                        href={artistHref(username, artist.artist_name)}
+                                                        className="font-medium"
+                                                    >
+                                                        {artist.artist_name}
+                                                    </MusicLink>
                                                 </span>
-                                                <MusicLink
-                                                    href={artistHref(username, artist.artist_name)}
-                                                    className="font-medium"
-                                                >
-                                                    {artist.artist_name}
-                                                </MusicLink>
                                             </span>
                                             <span className="shrink-0 font-mono text-xs text-ink tabular-nums">
-                                                {artist.plays}
+                                                {artist.plays.toLocaleString()}
                                             </span>
                                         </div>
-                                        <div className="h-2 w-full bg-brand-soft">
-                                            <div
-                                                className="h-full bg-brand transition-all duration-300"
-                                                style={{
-                                                    width: `${Math.max(5, Math.round((artist.plays / maxArtistPlays) * 100))}%`,
-                                                }}
-                                            />
-                                        </div>
+                                        <ProportionBar value={artist.plays} peak={maxArtistPlays} />
                                     </li>
                                 ))}
-                            </ul>
+                            </ol>
                         )}
                     </div>
 
-                    <div className="min-w-0 p-5 sm:p-6">
-                        <div className="flex items-baseline justify-between border-b border-rule pb-3">
-                            <h2 className="text-base font-medium text-ink">Top tracks</h2>
-                            <span className="font-mono text-xs text-ink-muted uppercase">Plays</span>
-                        </div>
+                    <div className="flex min-w-0 flex-col">
+                        <BandHeading title="Top tracks">Plays</BandHeading>
                         {stats.top_tracks.length === 0 ? (
-                            <p className="mt-5 text-sm text-ink-muted">No tracks recorded for this range yet.</p>
+                            <EmptyBand title="No tracks in this range yet." compact />
                         ) : (
-                            <ul className="divide-y divide-rule/15">
+                            <ol className="divide-y divide-rule/15">
                                 {stats.top_tracks.map((track, index) => (
                                     <li
                                         key={`${track.artist_name}-${track.track_name}`}
-                                        className="group flex items-center justify-between gap-3 py-3"
+                                        className="group flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-brand-tint sm:px-6"
                                     >
                                         <div className="flex min-w-0 items-baseline gap-3">
-                                            <span className="w-6 shrink-0 font-mono text-xs text-ink-subtle group-hover:text-accent">
-                                                {String(index + 1).padStart(2, '0')}
-                                            </span>
+                                            <RankLabel rank={index + 1} />
                                             <div className="min-w-0">
                                                 <p className="truncate text-sm font-medium text-ink">
                                                     <MusicLink
@@ -272,12 +255,10 @@ export default function ListeningReport({
                                                 </p>
                                             </div>
                                         </div>
-                                        <span className="shrink-0 border border-accent bg-brand-soft px-2 py-0.5 font-mono text-xs font-medium text-accent tabular-nums">
-                                            {track.plays}
-                                        </span>
+                                        <PlayCountBadge plays={track.plays} />
                                     </li>
                                 ))}
-                            </ul>
+                            </ol>
                         )}
                     </div>
                 </div>
@@ -285,11 +266,9 @@ export default function ListeningReport({
 
             {/* Band 3: Top Albums */}
             <SectionBand label="Top albums">
-                <div className="border-b border-rule px-5 py-3 sm:px-6">
-                    <h2 className="text-base font-medium text-ink">Top albums</h2>
-                </div>
+                <BandHeading title="Top albums" />
                 {stats.top_albums.length === 0 ? (
-                    <p className="px-5 py-5 text-sm text-ink-muted sm:px-6">No albums recorded for this range yet.</p>
+                    <EmptyBand title="No albums in this range yet." compact />
                 ) : (
                     <AlbumGrid albums={stats.top_albums} username={username} ranked />
                 )}
@@ -297,15 +276,10 @@ export default function ListeningReport({
 
             {/* Band 4: Recent Scrobbles */}
             <SectionBand label="Recent" last>
-                <div className="flex items-center justify-between border-b border-rule px-5 py-3 sm:px-6">
-                    <h2 className="text-base font-medium text-ink">Recent scrobbles</h2>
-                    {recentAction}
-                </div>
+                <BandHeading title="Recent scrobbles">{recentAction}</BandHeading>
 
                 {recent.length === 0 ? (
-                    <div className="flex grow flex-col items-center justify-center p-12 text-center">
-                        {emptyRecent ?? <p className="text-sm font-medium text-ink">No scrobbles yet.</p>}
-                    </div>
+                    (emptyRecent ?? <EmptyBand title="No scrobbles yet." />)
                 ) : (
                     <ListenList listens={recent} username={username} />
                 )}

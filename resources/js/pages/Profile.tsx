@@ -1,7 +1,8 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import { MetricCell } from '../components/Controls';
 import DitheredImage from '../components/DitheredImage';
 import ListeningReport from '../components/ListeningReport';
-import { LINK_WASH } from '../components/MusicLinks';
+import { LINK_WASH, PREFETCH } from '../components/MusicLinks';
 import SectionBand from '../components/SectionBand';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem, ListeningStats, NowPlayingItem, SharedUser } from '../types/rewind';
@@ -35,7 +36,7 @@ export default function Profile({ profile, now_playing, stats, recent, range }: 
     const isOwner = viewer?.username === profile.username;
 
     return (
-        <AppLayout>
+        <>
             <Head title={`${profile.name} (@${profile.username}) — Rewind`}>
                 <meta
                     name="description"
@@ -68,18 +69,19 @@ export default function Profile({ profile, now_playing, stats, recent, range }: 
                             <p className="mt-1 truncate font-mono text-xs text-ink-muted">@{profile.username}</p>
                         </div>
                     </div>
-                    <div className="flex flex-col justify-between p-5 sm:p-6">
-                        <p className="font-mono text-xs text-ink-muted uppercase">Scrobbles · all time</p>
-                        <p className="mt-6 text-4xl font-normal tracking-tight text-ink tabular-nums">
-                            {profile.total_listens.toLocaleString('en-US')}
-                        </p>
-                    </div>
-                    <div className="flex flex-col justify-between border-l border-rule p-5 sm:border-l-0 sm:p-6">
-                        <p className="font-mono text-xs text-ink-muted uppercase">Scrobbling since</p>
-                        <p className="mt-6 text-2xl leading-[33px] font-normal tracking-tight text-ink tabular-nums sm:text-3xl sm:leading-9">
-                            {formatSince(profile.scrobbling_since)}
-                        </p>
-                    </div>
+                    <dl className="contents">
+                        <MetricCell
+                            metric={{
+                                label: 'Scrobbles · all time',
+                                value: profile.total_listens.toLocaleString('en-US'),
+                            }}
+                        />
+                        <MetricCell
+                            metric={{ label: 'Scrobbling since', value: formatSince(profile.scrobbling_since) }}
+                            className="border-l border-rule"
+                            compact
+                        />
+                    </dl>
                 </div>
             </SectionBand>
 
@@ -93,12 +95,14 @@ export default function Profile({ profile, now_playing, stats, recent, range }: 
                 recent={recent}
                 recentAction={
                     isOwner ? (
-                        <Link href="/history" className={`text-sm font-medium text-ink ${LINK_WASH}`}>
+                        <Link href="/history" {...PREFETCH} className={`text-sm font-medium text-ink ${LINK_WASH}`}>
                             → Full history
                         </Link>
                     ) : undefined
                 }
             />
-        </AppLayout>
+        </>
     );
 }
+
+Profile.layout = AppLayout;

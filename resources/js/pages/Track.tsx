@@ -1,8 +1,10 @@
 import { Head } from '@inertiajs/react';
 import { Fragment } from 'react';
+import { BandHeading } from '../components/Controls';
 import { Breadcrumbs, LibraryHeader, YearChart } from '../components/LibraryParts';
-import ListenList from '../components/ListenList';
+import { PlayList } from '../components/ListenList';
 import { MusicLink, albumHref, artistHref } from '../components/MusicLinks';
+import { PagedSection } from '../components/Paging';
 import SectionBand from '../components/SectionBand';
 import AppLayout from '../layouts/AppLayout';
 import type { LibraryOwner, TrackReport } from '../types/rewind';
@@ -20,7 +22,7 @@ export default function Track({ owner, artist, track, report }: Props) {
     const artistPage = artistHref(owner.username, artist);
 
     return (
-        <AppLayout>
+        <>
             <Head title={`${track} by ${artist} — @${owner.username} — Rewind`} />
 
             <Breadcrumbs owner={owner} trail={[{ label: artist, href: artistPage }, { label: track }]} />
@@ -60,18 +62,22 @@ export default function Track({ owner, artist, track, report }: Props) {
             <YearChart years={report.years} />
 
             <SectionBand label="Plays" last>
-                <div className="flex items-baseline justify-between border-b border-rule px-5 py-3 sm:px-6">
-                    <h2 className="text-base font-medium text-ink">
-                        Every play
-                        {summary.plays > report.recent.length && (
-                            <span className="ml-2 font-mono text-xs font-normal text-ink-muted">
-                                latest {report.recent.length} of {summary.plays.toLocaleString()}
-                            </span>
-                        )}
-                    </h2>
-                </div>
-                <ListenList listens={report.recent} username={owner.username} timestamps="full" />
+                <BandHeading
+                    title="Every play"
+                    note={
+                        summary.plays > report.recent.length
+                            ? `latest ${report.recent.length} of ${summary.plays.toLocaleString()}`
+                            : undefined
+                    }
+                >
+                    Source
+                </BandHeading>
+                <PagedSection items={report.recent} noun="plays">
+                    {(page) => <PlayList listens={page} username={owner.username} />}
+                </PagedSection>
             </SectionBand>
-        </AppLayout>
+        </>
     );
 }
+
+Track.layout = AppLayout;

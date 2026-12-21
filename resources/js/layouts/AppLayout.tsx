@@ -1,6 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import BrandMark from '../components/BrandMark';
+import { NavigationProgress } from '../components/Dither';
+import { PREFETCH } from '../components/MusicLinks';
 import ThemeToggle from '../components/ThemeToggle';
 import type { SharedUser } from '../types/rewind';
 
@@ -13,12 +15,20 @@ interface PageProps {
     [key: string]: unknown;
 }
 
+// Where the header says what the page is for instead of offering the way to it.
+const AUTH_PAGES: Record<string, string> = { '/login': 'Authentication', '/register': 'Registration' };
+
+/**
+ * The header and footer around every page. Pages name it as their persistent layout (`Page.layout = AppLayout`),
+ * so moving between pages swaps only what is between them: the header keeps its place, its focus and its state.
+ */
 export default function AppLayout({ children }: { children: ReactNode }) {
     const page = usePage<PageProps>();
     const user = page.props.auth?.user ?? null;
     const status = page.props.status ?? null;
     const toast = page.flash?.toast;
     const currentPath = page.url.split('?')[0];
+    const authPage = AUTH_PAGES[currentPath];
 
     const navItems = [
         { href: '/dashboard', label: 'Dashboard' },
@@ -32,6 +42,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <div className="flex w-full flex-wrap items-stretch">
                     <Link
                         href={user ? '/dashboard' : '/'}
+                        {...PREFETCH}
                         className="flex min-h-12 shrink-0 items-center gap-2.5 border-r border-rule px-5 text-sm font-medium text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:px-5"
                     >
                         <BrandMark size="sm" />
@@ -51,6 +62,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     <Link
                                         key={item.href}
                                         href={item.href}
+                                        {...PREFETCH}
                                         aria-current={active ? 'page' : undefined}
                                         className={`flex min-h-11 items-center justify-center px-4 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:min-h-0 sm:px-5 ${
                                             active
@@ -77,6 +89,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                 {user.public_profile ? (
                                     <Link
                                         href={`/user/${user.username}`}
+                                        {...PREFETCH}
                                         title="View your public profile"
                                         className="flex min-w-28 items-center justify-center px-4 font-mono text-xs text-ink transition-colors hover:bg-brand-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                                     >
@@ -96,9 +109,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     → Sign out
                                 </Link>
                             </>
+                        ) : authPage ? (
+                            <span className="flex grow items-center justify-center px-4 font-mono text-xs text-ink-muted sm:grow-0 sm:px-5">
+                                {authPage}
+                            </span>
                         ) : (
                             <Link
                                 href="/login"
+                                {...PREFETCH}
                                 className="flex grow items-center justify-center bg-brand px-0 text-sm font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink sm:w-28 sm:grow-0"
                             >
                                 → Sign in
@@ -106,6 +124,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         )}
                     </div>
                 </div>
+                {/* Hangs from the header's lower edge, over the top of the page, the way iOS pins it under the bar. */}
+                <NavigationProgress className="absolute inset-x-0 top-full" />
             </header>
 
             {(typeof toast === 'string' || typeof status === 'string') && (
@@ -129,6 +149,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {user && (
                         <Link
                             href="/settings"
+                            {...PREFETCH}
                             className="flex items-center px-4 py-3 transition-colors hover:bg-brand-tint hover:text-accent sm:w-28 sm:justify-center sm:px-0"
                         >
                             → API settings

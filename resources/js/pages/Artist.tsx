@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import AlbumGrid from '../components/AlbumTile';
+import { BandHeading } from '../components/Controls';
 import { Breadcrumbs, LibraryHeader, TrackChart, YearChart } from '../components/LibraryParts';
 import ListenList from '../components/ListenList';
 import { artistHref } from '../components/MusicLinks';
@@ -22,7 +23,7 @@ export default function Artist({ owner, artist, year, report }: Props) {
         : [{ label: artist }];
 
     return (
-        <AppLayout>
+        <>
             <Head
                 title={
                     year
@@ -63,21 +64,22 @@ export default function Artist({ owner, artist, year, report }: Props) {
 
             {report.albums.length > 0 && (
                 <SectionBand label="Albums">
-                    <div className="border-b border-rule px-5 py-3 sm:px-6">
-                        <h2 className="text-base font-medium text-ink">{year ? `Albums in ${year}` : 'Albums'}</h2>
-                    </div>
-                    <AlbumGrid albums={report.albums} username={owner.username} />
+                    <BandHeading
+                        title={year ? `Albums in ${year}` : 'Albums'}
+                        note={report.albums.length > 8 ? report.albums.length.toLocaleString() : undefined}
+                    >
+                        Plays
+                    </BandHeading>
+                    <AlbumGrid albums={report.albums} username={owner.username} ranked pageSize={8} />
                 </SectionBand>
             )}
 
             <SectionBand label="Recent" last>
-                <div className="border-b border-rule px-5 py-3 sm:px-6">
-                    <h2 className="text-base font-medium text-ink">
-                        {year ? `Recent scrobbles in ${year}` : 'Recent scrobbles'}
-                    </h2>
-                </div>
+                <BandHeading title={year ? `Recent scrobbles in ${year}` : 'Recent scrobbles'} />
                 <ListenList listens={report.recent} username={owner.username} />
             </SectionBand>
-        </AppLayout>
+        </>
     );
 }
+
+Artist.layout = AppLayout;

@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+    listeners.add(listener);
+
+    return () => listeners.delete(listener);
+}
+
+// The inline script in app.html applies the theme before first paint, so the class on <html> is the truth.
+function isDark() {
+    return document.documentElement.classList.contains('dark');
+}
 
 /** Switches between the light and dark themes; the choice is remembered, and the system theme is used until one is made. */
 export default function ThemeToggle({ className = '' }: { className?: string }) {
-    // The inline script in app.html has already applied the theme, so read it back after mount.
-    const [dark, setDark] = useState(false);
-
-    useEffect(() => {
-        setDark(document.documentElement.classList.contains('dark'));
-    }, []);
+    const dark = useSyncExternalStore(subscribe, isDark, () => false);
 
     function toggle() {
         const next = !dark;
@@ -17,7 +25,7 @@ export default function ThemeToggle({ className = '' }: { className?: string }) 
         } catch {
             // Private browsing can refuse storage; the theme still applies for this visit.
         }
-        setDark(next);
+        listeners.forEach((listener) => listener());
     }
 
     return (

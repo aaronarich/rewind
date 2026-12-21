@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { ListenItem } from '../types/rewind';
-import { formatDateTime, formatDurationMs, formatRelativeTime, formatTime } from '../types/rewind';
-import { TrackLine } from './MusicLinks';
+import { formatDateTime, formatDay, formatDurationMs, formatRelativeTime, formatTime } from '../types/rewind';
+import { SourceTag } from './Controls';
+import { MusicLink, TrackLine, albumHref } from './MusicLinks';
 import TrackArtwork from './TrackArtwork';
 
 const TIME_FORMATS = {
@@ -9,6 +10,8 @@ const TIME_FORMATS = {
     time: { format: formatTime, width: 'w-14 sm:w-16' },
     full: { format: formatDateTime, width: '' },
 };
+
+const ROW = 'group flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-brand-tint sm:px-6';
 
 /** Scrobbles, newest first, one per row. `action` adds a control at the end of each row. */
 export default function ListenList({
@@ -28,10 +31,7 @@ export default function ListenList({
     return (
         <ul className="grow divide-y divide-rule/15">
             {listens.map((listen) => (
-                <li
-                    key={listen.id}
-                    className="group flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-brand-tint sm:px-6"
-                >
+                <li key={listen.id} className={ROW}>
                     <div className="flex min-w-0 items-center gap-3.5">
                         <TrackArtwork
                             src={listen.artwork_url}
@@ -46,9 +46,7 @@ export default function ListenList({
                         />
                     </div>
                     <div className="flex shrink-0 items-center gap-2 text-xs text-ink-muted sm:gap-4">
-                        <span className="hidden border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-ink sm:inline">
-                            {listen.source}
-                        </span>
+                        <SourceTag source={listen.source} className="hidden sm:inline" />
                         <span className="hidden font-mono tabular-nums md:inline">
                             {formatDurationMs(listen.duration_ms)}
                         </span>
@@ -61,6 +59,45 @@ export default function ListenList({
                         </time>
                         {action?.(listen)}
                     </div>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/**
+ * Plays of one track, newest first. Every row is the same song, so each leads with when it was played instead of
+ * repeating the title and artist down the page.
+ */
+export function PlayList({ listens, username }: { listens: ListenItem[]; username: string }) {
+    return (
+        <ul className="grow divide-y divide-rule/15">
+            {listens.map((listen) => (
+                <li key={listen.id} className={ROW}>
+                    <div className="flex min-w-0 items-center gap-3.5">
+                        <TrackArtwork
+                            src={listen.artwork_url}
+                            alt={listen.release_name ?? listen.track_name}
+                            artist={listen.artist_name}
+                        />
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-ink">
+                                <time dateTime={listen.played_at}>{formatDay(listen.played_at)}</time>
+                            </p>
+                            <p className="truncate text-xs text-ink-muted">
+                                <span className="font-mono tabular-nums">{formatTime(listen.played_at)}</span>
+                                {listen.release_name && (
+                                    <>
+                                        {' · '}
+                                        <MusicLink href={albumHref(username, listen.artist_name, listen.release_name)}>
+                                            {listen.release_name}
+                                        </MusicLink>
+                                    </>
+                                )}
+                            </p>
+                        </div>
+                    </div>
+                    <SourceTag source={listen.source} />
                 </li>
             ))}
         </ul>

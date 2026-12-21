@@ -1,5 +1,7 @@
 import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { BUTTON_PRIMARY, Button, TagButton } from '../components/Controls';
+import { EmptyBand } from '../components/Dither';
 import SectionBand from '../components/SectionBand';
 import AppLayout from '../layouts/AppLayout';
 import type { ApiTokenSummary, EndpointUrls, SpotifyStatus } from '../types/rewind';
@@ -40,20 +42,28 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
         setTimeout(() => setCopiedKey(null), 2000);
     }
 
+    // The action in flight, so its button shows the dither mark until the server has answered.
+    const [busy, setBusy] = useState<string | null>(null);
+    const during = (action: string) => ({
+        preserveScroll: true,
+        onStart: () => setBusy(action),
+        onFinish: () => setBusy(null),
+    });
+
     function revokeToken(id: number) {
-        router.delete(`/settings/tokens/${id}`, { preserveScroll: true });
+        router.delete(`/settings/tokens/${id}`, during(`revoke-${id}`));
     }
 
     function triggerSpotifySync() {
-        router.post('/connections/spotify/sync', {}, { preserveScroll: true });
+        router.post('/connections/spotify/sync', {}, during('sync'));
     }
 
     function disconnectSpotify() {
-        router.delete('/connections/spotify', { preserveScroll: true });
+        router.delete('/connections/spotify', during('disconnect'));
     }
 
     function togglePublicProfile() {
-        router.patch('/settings/visibility', { public_profile: !public_profile }, { preserveScroll: true });
+        router.patch('/settings/visibility', { public_profile: !public_profile }, during('visibility'));
     }
 
     const claudeCodeCommand = `claude mcp add --transport http rewind ${endpoints.mcp_endpoint} --header "Authorization: Bearer <YOUR_API_TOKEN>"`;
@@ -77,7 +87,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
     );
 
     return (
-        <AppLayout>
+        <>
             <Head title="Settings — Rewind" />
 
             <div className="border-b border-rule bg-paper px-4 py-3 text-sm text-ink sm:px-5">
@@ -136,13 +146,9 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                             placeholder="Token label (e.g. Web Scrobbler, Pano Android)"
                                             className="min-w-0 grow bg-paper px-3.5 py-2.5 text-sm text-ink placeholder-ink-subtle focus:bg-brand-tint focus:outline-none"
                                         />
-                                        <button
-                                            type="submit"
-                                            disabled={processing}
-                                            className="cursor-pointer shrink-0 border-l border-rule bg-brand px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
-                                        >
-                                            {processing ? 'Creating...' : 'Create token'}
-                                        </button>
+                                        <Button type="submit" busy={processing} className="border-l border-rule">
+                                            Create token
+                                        </Button>
                                     </div>
                                     {errors.name && <p className="mt-1.5 text-xs text-red-600">{errors.name}</p>}
                                 </div>
@@ -150,7 +156,11 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                         </Form>
 
                         {tokens.length === 0 ? (
-                            <p className="mt-5 text-sm text-ink-muted">No active API tokens yet.</p>
+                            <div className="mt-5 border border-rule">
+                                <EmptyBand title="No active API tokens yet." compact>
+                                    Name one above for each scrobbler you connect.
+                                </EmptyBand>
+                            </div>
                         ) : (
                             <ul className="mt-5 divide-y divide-rule/15 border border-rule">
                                 {tokens.map((token) => (
@@ -164,13 +174,14 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                                     : 'never used'}
                                             </p>
                                         </div>
-                                        <button
-                                            type="button"
+                                        <TagButton
                                             onClick={() => revokeToken(token.id)}
-                                            className="cursor-pointer shrink-0 border border-rule bg-paper px-3 py-1.5 font-mono text-xs text-ink transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
+                                            busy={busy === `revoke-${token.id}`}
+                                            disabled={busy !== null}
+                                            className="hover:border-red-600! hover:bg-red-600!"
                                         >
                                             Revoke
-                                        </button>
+                                        </TagButton>
                                     </li>
                                 ))}
                             </ul>
@@ -209,33 +220,31 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                             {spotify.connected ? (
                                 <div className="flex items-stretch divide-x divide-rule border border-rule">
                                     {spotify.needs_reauth ? (
-                                        <a
-                                            href="/connections/spotify/redirect"
-                                            className="bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
-                                        >
+                                        <a href="/connections/spotify/redirect" className={BUTTON_PRIMARY}>
                                             Reconnect Spotify
                                         </a>
                                     ) : (
-                                        <button
-                                            type="button"
+                                        <Button
                                             onClick={triggerSpotifySync}
-                                            className="cursor-pointer bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                                            busy={busy === 'sync'}
+                                            disabled={busy !== null}
                                         >
                                             Sync now
-                                        </button>
+                                        </Button>
                                     )}
-                                    <button
-                                        type="button"
+                                    <Button
+                                        variant="danger"
                                         onClick={disconnectSpotify}
-                                        className="cursor-pointer bg-paper px-4 py-2 text-sm text-ink transition-colors hover:bg-red-600 hover:text-white"
+                                        busy={busy === 'disconnect'}
+                                        disabled={busy !== null}
                                     >
                                         Disconnect
-                                    </button>
+                                    </Button>
                                 </div>
                             ) : spotify.configured ? (
                                 <a
                                     href="/connections/spotify/redirect"
-                                    className="border border-rule bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                                    className={`border border-rule ${BUTTON_PRIMARY}`}
                                 >
                                     → Connect Spotify
                                 </a>
@@ -309,17 +318,14 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                 </span>
                             </span>
 
-                            <button
-                                type="button"
+                            <Button
+                                variant={public_profile ? 'secondary' : 'primary'}
                                 onClick={togglePublicProfile}
-                                className={`cursor-pointer border border-rule px-4 py-2 text-sm font-medium transition-colors ${
-                                    public_profile
-                                        ? 'bg-paper text-ink hover:bg-ink hover:text-paper'
-                                        : 'bg-brand text-white hover:bg-brand-hover'
-                                }`}
+                                busy={busy === 'visibility'}
+                                className="border border-rule"
                             >
                                 {public_profile ? 'Make private' : 'Enable public API'}
-                            </button>
+                            </Button>
                         </div>
 
                         {public_profile && (
@@ -427,6 +433,8 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                     </div>
                 </div>
             </SectionBand>
-        </AppLayout>
+        </>
     );
 }
+
+Settings.layout = AppLayout;

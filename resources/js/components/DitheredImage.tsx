@@ -1,49 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cachedDither, ditherImage, paintDither, prefersReducedMotion } from '../lib/dither';
 
-// 4x4 ordered-dither thresholds: the regular crosshatch that gives Game Boy Camera photos their texture.
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-// Shades kept per colour channel. The Game Boy had four greys; four per channel keeps the picture in colour.
-const SHADES = 4;
-
-function dither(canvas: HTMLCanvasElement, image: HTMLImageElement) {
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) {
-        throw new Error('2d canvas is unavailable');
-    }
-
-    const size = canvas.width;
-    // Crop to a centred square first, matching object-cover on the picture underneath.
-    const side = Math.min(image.naturalWidth, image.naturalHeight);
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(
-        image,
-        (image.naturalWidth - side) / 2,
-        (image.naturalHeight - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        size,
-        size,
-    );
-
-    const frame = context.getImageData(0, 0, size, size);
-    const step = 255 / (SHADES - 1);
-
-    for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-            const offset = ((BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * step;
-            const index = (y * size + x) * 4;
-
-            for (let channel = 0; channel < 3; channel++) {
-                const shade = Math.round((frame.data[index + channel] + offset) / step) * step;
-                frame.data[index + channel] = Math.max(0, Math.min(255, shade));
-            }
-        }
-    }
-
-    context.putImageData(frame, 0, 0);
-}
+// loading: the picture is on its way and a dither placeholder stands in for it.
+// resolving: the dithered picture is fading in over the placeholder.
+// dithered: settled. plain: the pixels could not be read, so the picture shows undithered. missing: no picture.
+type Phase = 'loading' | 'resolving' | 'dithered' | 'plain' | 'missing';
 
 /**
  * A picture shown through a chunky colour dither that dissolves to the original on hover.
@@ -52,7 +13,18 @@ function dither(canvas: HTMLCanvasElement, image: HTMLImageElement) {
  * Hovering the picture, or any ancestor marked `group`, reveals the original; on touch screens pressing does.
  * Pass `reveal={false}` to keep it dithered.
  */
-export default function DitheredImage({
+export default function DitheredImage(props: {
+    src: string;
+    alt: string;
+    pixels: number;
+    className?: string;
+    reveal?: boolean;
+}) {
+    // A different picture starts over from the placeholder instead of showing the last one's pixels.
+    return <Dithered key={`${props.pixels}|${props.src}`} {...props} />;
+}
+
+function Dithered({
     src,
     alt,
     pixels,
@@ -65,73 +37,88 @@ export default function DitheredImage({
     className?: string;
     reveal?: boolean;
 }) {
-    const boxRef = useRef<HTMLSpanElement>(null);
+    const imageRef = useRef<HTMLImageElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    // A cover dithered earlier in this visit is painted before the first frame, with no placeholder at all.
+    const [warm] = useState(() => cachedDither(src, pixels));
+    const [phase, setPhase] = useState<Phase>(warm ? 'dithered' : 'loading');
+    // Reading pixels back needs CORS approval for covers served from another origin (Spotify's CDN). One request
+    // made that way serves both the picture and its dither; a host that refuses is asked again without it.
+    const [cors, setCors] = useState(true);
 
-    useEffect(() => {
-        const box = boxRef.current;
+    useLayoutEffect(() => {
+        if (warm && canvasRef.current) {
+            paintDither(canvasRef.current, warm);
+        }
+    }, [warm]);
+
+    const onLoad = () => {
+        const image = imageRef.current;
         const canvas = canvasRef.current;
-        if (!box || !canvas) {
+        if (!image || !canvas || phase !== 'loading') {
             return;
         }
+        if (!cors || image.naturalWidth === 0) {
+            setPhase(image.naturalWidth === 0 ? 'missing' : 'plain');
+            return;
+        }
+        try {
+            paintDither(canvas, ditherImage(image, src, pixels));
+            setPhase(prefersReducedMotion() ? 'dithered' : 'resolving');
+        } catch {
+            setPhase('plain');
+        }
+    };
 
-        let cancelled = false;
-        canvas.hidden = false;
+    const onError = () => {
+        if (cors) {
+            setCors(false);
+        } else {
+            setPhase('missing');
+        }
+    };
 
-        // Wait until the picture is near the viewport, so long lists don't fetch and process every cover at once.
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (!entries.some((entry) => entry.isIntersecting)) {
-                    return;
-                }
-                observer.disconnect();
+    // A picture already in the browser's cache can finish before React is listening for it.
+    useEffect(() => {
+        if (imageRef.current?.complete) {
+            onLoad();
+        }
+        // Only on mount: later loads arrive through the element's own events.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-                const image = new Image();
-                // Reading pixels back needs CORS approval for covers served from another origin (Spotify's CDN).
-                image.crossOrigin = 'anonymous';
-                image.decoding = 'async';
-                image.onload = () => {
-                    if (cancelled) {
-                        return;
-                    }
-                    try {
-                        dither(canvas, image);
-                    } catch {
-                        canvas.hidden = true;
-                    }
-                };
-                // Without the dither the plain picture underneath simply shows.
-                image.onerror = () => {
-                    canvas.hidden = true;
-                };
-                image.src = src;
-            },
-            { rootMargin: '300px' },
-        );
-        observer.observe(box);
-
-        return () => {
-            cancelled = true;
-            observer.disconnect();
-        };
-    }, [src, pixels]);
+    const waiting = phase === 'loading' || phase === 'resolving' || phase === 'missing';
 
     return (
-        <span ref={boxRef} className={`relative block overflow-hidden ${className}`}>
+        <span className={`relative block overflow-hidden ${className}`}>
+            {waiting && (
+                <span
+                    aria-hidden="true"
+                    className={`dither-placeholder absolute inset-0 ${phase === 'loading' ? 'dither-pulse' : ''}`}
+                />
+            )}
             <img
+                ref={imageRef}
                 src={src}
                 alt={alt}
+                crossOrigin={cors ? 'anonymous' : undefined}
                 loading="lazy"
                 decoding="async"
-                className="absolute inset-0 size-full object-cover"
+                onLoad={onLoad}
+                onError={onError}
+                className={`absolute inset-0 size-full object-cover ${waiting ? 'opacity-0' : ''}`}
             />
             <canvas
                 ref={canvasRef}
                 aria-hidden="true"
                 width={pixels}
                 height={pixels}
-                className={`absolute inset-0 size-full bg-surface [image-rendering:pixelated] ${
-                    reveal
+                hidden={phase === 'plain' || phase === 'missing'}
+                onAnimationEnd={() => setPhase((current) => (current === 'resolving' ? 'dithered' : current))}
+                className={`absolute inset-0 size-full [image-rendering:pixelated] ${
+                    phase === 'loading' ? 'opacity-0' : phase === 'resolving' ? 'animate-resolve' : ''
+                } ${
+                    reveal && phase === 'dithered'
                         ? 'transition-opacity duration-200 group-hover:opacity-0 group-active:opacity-0 hover:opacity-0 active:opacity-0 motion-reduce:transition-none'
                         : ''
                 }`}

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { largestCachedDither, paintDither, thumbnailSrc } from '../lib/dither';
+import { DitherLoader, DitherSweepBar } from './Dither';
 
 /** A cover shown large and undithered over the page, for touch screens where there is no hover. */
 function ArtworkLightbox({
@@ -15,6 +17,16 @@ function ArtworkLightbox({
     onClose: () => void;
 }) {
     const closeRef = useRef<HTMLButtonElement>(null);
+    const previewRef = useRef<HTMLCanvasElement>(null);
+    const [loaded, setLoaded] = useState(false);
+    // The thumbnail this was opened from is already dithered; blown up, it holds the frame until the original lands.
+    const [preview] = useState(() => largestCachedDither([src, thumbnailSrc(src)]));
+
+    useLayoutEffect(() => {
+        if (preview && previewRef.current) {
+            paintDither(previewRef.current, preview);
+        }
+    }, [preview]);
 
     useEffect(() => {
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -54,11 +66,30 @@ function ArtworkLightbox({
             className="fixed inset-0 z-50 flex animate-fade cursor-zoom-out flex-col items-center justify-center gap-4 bg-paper/90 p-6"
         >
             <figure className="flex animate-pop flex-col items-center gap-3">
-                <img
-                    src={src}
-                    alt={title}
-                    className="aspect-square w-[min(86vw,62vh,30rem)] border border-rule bg-surface object-cover"
-                />
+                <div className="relative aspect-square w-[min(86vw,62vh,30rem)] overflow-hidden border border-rule bg-surface">
+                    {preview ? (
+                        <canvas
+                            ref={previewRef}
+                            aria-hidden="true"
+                            className="absolute inset-0 size-full [image-rendering:pixelated]"
+                        />
+                    ) : (
+                        !loaded && (
+                            <span className="absolute inset-0 flex items-center justify-center">
+                                <DitherLoader size={44} label="Loading cover" />
+                            </span>
+                        )
+                    )}
+                    <img
+                        src={src}
+                        alt={title}
+                        onLoad={() => setLoaded(true)}
+                        className={`absolute inset-0 size-full object-cover transition-opacity duration-200 motion-reduce:transition-none ${
+                            loaded ? '' : 'opacity-0'
+                        }`}
+                    />
+                    {preview && !loaded && <DitherSweepBar className="absolute inset-x-0 top-0" />}
+                </div>
                 <figcaption className="max-w-[min(86vw,30rem)] text-center">
                     <p className="text-base font-medium text-ink">{title}</p>
                     {subtitle && <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>}

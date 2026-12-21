@@ -200,6 +200,21 @@ export function formatTime(iso: string): string {
     return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
+/** A listen's source as it is stored (`apple_music`), spaced for display; the tag itself is set in capitals. */
+export function formatSource(source: string): string {
+    return source.replaceAll('_', ' ');
+}
+
+/** A date with its weekday and no time, for rows that list one play each. */
+export function formatDay(iso: string): string {
+    return new Date(iso).toLocaleDateString(undefined, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
 export function formatPlays(plays: number): string {
     return `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`;
 }

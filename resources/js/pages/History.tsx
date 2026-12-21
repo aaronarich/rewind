@@ -1,6 +1,9 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, TagButton } from '../components/Controls';
+import { DitherLoader, EmptyBand } from '../components/Dither';
 import ListenList from '../components/ListenList';
+import { SectionPager, pageWindow } from '../components/Paging';
 import SectionBand from '../components/SectionBand';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem, SharedUser } from '../types/rewind';
@@ -60,16 +63,42 @@ function shift(period: Period, step: -1 | 1): Period {
     };
 }
 
+// The browser's own arrow is replaced with a mono caret, so the three selects read as cells of the strip.
 const SELECT =
-    'min-h-11 min-w-0 cursor-pointer bg-paper px-3 py-2.5 font-mono text-xs text-ink transition-colors hover:bg-brand-tint focus:bg-brand-tint focus:outline-none disabled:cursor-not-allowed disabled:text-ink-subtle disabled:hover:bg-paper sm:min-h-0';
+    'min-h-11 w-full min-w-0 cursor-pointer appearance-none bg-paper py-2.5 pr-8 pl-3 font-mono text-xs text-ink transition-colors hover:bg-brand-tint focus:bg-brand-tint focus:outline-none disabled:cursor-not-allowed disabled:text-ink-subtle disabled:hover:bg-paper sm:min-h-0 sm:w-auto sm:pl-4';
+
+function DateSelect({ label, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
+    return (
+        <span className="relative flex min-w-0">
+            <select aria-label={label} className={SELECT} {...props}>
+                {children}
+            </select>
+            <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-[10px] ${
+                    props.disabled ? 'text-ink-subtle' : 'text-ink'
+                }`}
+            >
+                ▾
+            </span>
+        </span>
+    );
+}
 const STEP =
     'min-h-11 cursor-pointer bg-paper px-4 py-2.5 font-mono text-xs text-ink transition-colors hover:bg-brand hover:text-white sm:min-h-0';
 
-export default function History({ listens, search, period, first_listen_at, page, per_page, total, has_more }: Props) {
+export default function History({ listens, search, period, first_listen_at, page, per_page, total }: Props) {
     const username = usePage<{ auth: { user: SharedUser } }>().props.auth.user.username;
     const [query, setQuery] = useState(search);
+    // What the page is waiting on, so the control that was pressed can say so.
+    const [pending, setPending] = useState<'search' | 'previous' | 'next' | null>(null);
+    const [deleting, setDeleting] = useState<number | null>(null);
 
-    function visit(next: { q?: string; period?: Period | null; page?: number }, preserveScroll = false) {
+    function visit(
+        next: { q?: string; period?: Period | null; page?: number },
+        preserveScroll = false,
+        waitingOn: typeof pending = null,
+    ) {
         const nextPeriod = next.period === undefined ? period : next.period;
         const q = next.q === undefined ? search : next.q;
 
@@ -84,13 +113,18 @@ export default function History({ listens, search, period, first_listen_at, page
                 tz: nextPeriod ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
                 page: next.page ?? 1,
             },
-            { preserveState: true, preserveScroll },
+            {
+                preserveState: true,
+                preserveScroll,
+                onStart: () => setPending(waitingOn),
+                onFinish: () => setPending(null),
+            },
         );
     }
 
     function submitSearch(event: React.FormEvent) {
         event.preventDefault();
-        visit({ q: query });
+        visit({ q: query }, false, 'search');
     }
 
     function clearSearch() {
@@ -127,7 +161,11 @@ export default function History({ listens, search, period, first_listen_at, page
     }
 
     function removeListen(id: number) {
-        router.delete(`/listens/${id}`, { preserveScroll: true });
+        router.delete(`/listens/${id}`, {
+            preserveScroll: true,
+            onStart: () => setDeleting(id),
+            onFinish: () => setDeleting(null),
+        });
     }
 
     const thisYear = new Date().getFullYear();
@@ -138,13 +176,11 @@ export default function History({ listens, search, period, first_listen_at, page
     const years = Array.from({ length: thisYear - firstYear + 1 }, (_, index) => thisYear - index);
     const days = period?.month ? daysIn(period.year, period.month) : 0;
 
-    const totalPages = Math.max(1, Math.ceil(total / per_page));
-    const startIndex = total === 0 ? 0 : (page - 1) * per_page + 1;
-    const endIndex = Math.min(total, page * per_page);
+    const pages = pageWindow(total, per_page, page - 1);
     const filtered = search !== '' || period !== null;
 
     return (
-        <AppLayout>
+        <>
             <Head title="History — Rewind" />
 
             {/* Sub-header strip with integrated flush search */}
@@ -172,15 +208,17 @@ export default function History({ listens, search, period, first_listen_at, page
                     />
                     <button
                         type="submit"
-                        className="shrink-0 cursor-pointer border-l border-rule bg-brand px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                        aria-busy={pending === 'search' || undefined}
+                        className={`border-l border-rule ${BUTTON_PRIMARY}`}
                     >
+                        {pending === 'search' && <DitherLoader size={14} label={null} className="text-current" />}
                         Search
                     </button>
                     {search && (
                         <button
                             type="button"
                             onClick={clearSearch}
-                            className="shrink-0 cursor-pointer border-l border-rule bg-paper px-4 py-2.5 text-sm text-ink transition-colors hover:bg-ink hover:text-paper"
+                            className={`border-l border-rule ${BUTTON_SECONDARY}`}
                         >
                             Clear
                         </button>
@@ -201,11 +239,10 @@ export default function History({ listens, search, period, first_listen_at, page
                     Date
                 </span>
                 <div className="grid grow grid-cols-3 divide-x divide-rule sm:flex sm:grow-0 sm:border-r sm:border-rule">
-                    <select
-                        aria-label="Year"
+                    <DateSelect
+                        label="Year"
                         value={period?.year ?? ''}
                         onChange={(event) => selectYear(event.target.value)}
-                        className={SELECT}
                     >
                         <option value="">All years</option>
                         {years.map((year) => (
@@ -213,13 +250,12 @@ export default function History({ listens, search, period, first_listen_at, page
                                 {year}
                             </option>
                         ))}
-                    </select>
-                    <select
-                        aria-label="Month"
+                    </DateSelect>
+                    <DateSelect
+                        label="Month"
                         value={period?.month ?? ''}
                         disabled={!period}
                         onChange={(event) => selectMonth(event.target.value)}
-                        className={SELECT}
                     >
                         <option value="">All months</option>
                         {MONTHS.map((name, index) => (
@@ -227,13 +263,12 @@ export default function History({ listens, search, period, first_listen_at, page
                                 {name}
                             </option>
                         ))}
-                    </select>
-                    <select
-                        aria-label="Day"
+                    </DateSelect>
+                    <DateSelect
+                        label="Day"
                         value={period?.day ?? ''}
                         disabled={!period?.month}
                         onChange={(event) => selectDay(event.target.value)}
-                        className={SELECT}
                     >
                         <option value="">All days</option>
                         {Array.from({ length: days }, (_, index) => (
@@ -241,7 +276,7 @@ export default function History({ listens, search, period, first_listen_at, page
                                 {index + 1}
                             </option>
                         ))}
-                    </select>
+                    </DateSelect>
                 </div>
                 {period && (
                     <div className="grid w-full grid-cols-3 divide-x divide-rule border-t border-rule sm:flex sm:w-auto sm:border-t-0 sm:border-r">
@@ -270,69 +305,56 @@ export default function History({ listens, search, period, first_listen_at, page
 
             <SectionBand label="Archive" last>
                 {listens.length === 0 ? (
-                    <div className="flex grow flex-col items-center justify-center p-12 text-center text-sm text-ink-muted">
-                        <p>{filtered ? 'No scrobbles matched these filters.' : 'No scrobbles recorded yet.'}</p>
-                        {filtered && (
+                    <EmptyBand
+                        title={filtered ? 'No scrobbles matched these filters.' : 'No scrobbles recorded yet.'}
+                        action={
+                            filtered && (
+                                <TagButton
+                                    onClick={() => {
+                                        setQuery('');
+                                        visit({ q: '', period: null });
+                                    }}
+                                >
+                                    Reset filters
+                                </TagButton>
+                            )
+                        }
+                    >
+                        {filtered
+                            ? 'Try a different spelling, or widen the date.'
+                            : 'Plays from Spotify and your scrobblers will be listed here.'}
+                    </EmptyBand>
+                ) : (
+                    <ListenList
+                        listens={listens}
+                        username={username}
+                        timestamps={period?.day ? 'time' : period ? 'full' : 'relative'}
+                        action={(listen) => (
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setQuery('');
-                                    visit({ q: '', period: null });
-                                }}
-                                className="mt-4 cursor-pointer border border-rule bg-paper px-4 py-2 text-xs font-medium text-ink transition-colors hover:bg-brand hover:text-white"
+                                onClick={() => removeListen(listen.id)}
+                                disabled={deleting !== null}
+                                aria-busy={deleting === listen.id || undefined}
+                                className="flex min-w-14 cursor-pointer items-center justify-center border border-transparent px-2 py-2.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:hover:border-transparent disabled:hover:bg-transparent disabled:hover:text-ink-muted sm:py-0.5"
+                                aria-label={`Delete scrobble of ${listen.track_name}`}
                             >
-                                Reset filters
+                                {deleting === listen.id ? <DitherLoader size={12} label="Deleting" /> : 'Delete'}
                             </button>
                         )}
-                    </div>
-                ) : (
-                    <div className="grow border-b border-rule/15">
-                        <ListenList
-                            listens={listens}
-                            username={username}
-                            timestamps={period?.day ? 'time' : period ? 'full' : 'relative'}
-                            action={(listen) => (
-                                <button
-                                    type="button"
-                                    onClick={() => removeListen(listen.id)}
-                                    className="cursor-pointer border border-transparent px-2 py-2.5 font-mono text-xs text-ink-muted transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white focus-visible:outline-2 focus-visible:outline-accent sm:py-0.5"
-                                    aria-label={`Delete scrobble of ${listen.track_name}`}
-                                >
-                                    Delete
-                                </button>
-                            )}
-                        />
-                    </div>
+                    />
                 )}
 
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs text-ink sm:px-6">
-                    <span className="font-mono text-ink-muted tabular-nums">
-                        {total > 0
-                            ? `Showing ${startIndex}–${endIndex} of ${total.toLocaleString()} · Page ${page}/${totalPages}`
-                            : '0 results'}
-                    </span>
-                    {totalPages > 1 && (
-                        <div className="inline-flex items-stretch divide-x divide-rule border border-rule">
-                            <button
-                                type="button"
-                                disabled={page <= 1}
-                                onClick={() => visit({ page: page - 1 }, true)}
-                                className="min-h-11 cursor-pointer bg-paper px-4 py-1.5 text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink sm:min-h-0 sm:px-3.5"
-                            >
-                                ← Previous
-                            </button>
-                            <button
-                                type="button"
-                                disabled={!has_more}
-                                onClick={() => visit({ page: page + 1 }, true)}
-                                className="min-h-11 cursor-pointer bg-paper px-4 py-1.5 text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-paper disabled:hover:text-ink sm:min-h-0 sm:px-3.5"
-                            >
-                                Next →
-                            </button>
-                        </div>
-                    )}
-                </div>
+                {total > 0 && (
+                    <SectionPager
+                        pages={pages}
+                        noun="scrobbles"
+                        busy={pending === 'previous' ? -1 : pending === 'next' ? 1 : null}
+                        onStep={(step) => visit({ page: page + step }, true, step < 0 ? 'previous' : 'next')}
+                    />
+                )}
             </SectionBand>
-        </AppLayout>
+        </>
     );
 }
+
+History.layout = AppLayout;

@@ -1,6 +1,8 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import { TagLink } from '../components/Controls';
+import { EmptyBand } from '../components/Dither';
 import ListeningReport from '../components/ListeningReport';
-import { LINK_WASH } from '../components/MusicLinks';
+import { LINK_WASH, PREFETCH } from '../components/MusicLinks';
 import AppLayout from '../layouts/AppLayout';
 import type { ListenItem, ListeningStats, NowPlayingItem, SharedUser } from '../types/rewind';
 import { formatRelativeTime } from '../types/rewind';
@@ -25,7 +27,7 @@ export default function Dashboard({
     const username = usePage<{ auth: { user: SharedUser } }>().props.auth.user.username;
 
     return (
-        <AppLayout>
+        <>
             <Head title="Dashboard — Rewind" />
 
             <ListeningReport
@@ -43,23 +45,22 @@ export default function Dashboard({
                 stats={stats}
                 recent={recent}
                 recentAction={
-                    <Link href="/history" className={`text-sm font-medium text-ink ${LINK_WASH}`}>
+                    <Link href="/history" {...PREFETCH} className={`text-sm font-medium text-ink ${LINK_WASH}`}>
                         → Full history
                     </Link>
                 }
                 emptyRecent={
-                    <>
-                        <p className="text-sm font-medium text-ink">Your listening log is empty.</p>
-                        <p className="mt-1.5 text-xs text-ink-muted">
-                            Head to{' '}
-                            <Link href="/settings" className={`text-accent ${LINK_WASH}`}>
-                                Settings
-                            </Link>{' '}
-                            to create an API token or connect Spotify.
-                        </p>
-                    </>
+                    <EmptyBand
+                        title="Your listening log is empty."
+                        action={<TagLink href="/settings">Open settings</TagLink>}
+                    >
+                        Create an API token for a ListenBrainz scrobbler or connect Spotify, and plays will start
+                        landing here.
+                    </EmptyBand>
                 }
             />
-        </AppLayout>
+        </>
     );
 }
+
+Dashboard.layout = AppLayout;

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './fonts.css';
 
 @source '../js';
 
@@ -27,6 +28,13 @@
 
     --animate-pop: pop 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
     --animate-fade: fade 120ms ease-out;
+    /* A cover resolving out of its dithered placeholder. */
+    --animate-resolve: fade 220ms ease-out;
+    /* Pages of a paged list arrive from the side they were asked for. */
+    --animate-page-next: page-next 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    --animate-page-prev: page-prev 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* A headline number changing, e.g. when the range switches. */
+    --animate-tick: tick 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
     @keyframes fade {
         from {
@@ -38,6 +46,27 @@
         from {
             opacity: 0;
             transform: scale(0.94);
+        }
+    }
+
+    @keyframes page-next {
+        from {
+            opacity: 0;
+            transform: translateX(20px);
+        }
+    }
+
+    @keyframes page-prev {
+        from {
+            opacity: 0;
+            transform: translateX(-20px);
+        }
+    }
+
+    @keyframes tick {
+        from {
+            opacity: 0;
+            transform: translateY(0.25em);
         }
     }
 }
@@ -100,4 +129,137 @@
 .eq-bar-3 {
     transform-origin: bottom;
     animation: eq-bar 0.98s ease-in-out 0.32s infinite;
+}
+
+/*
+ * Dither loading states, mirroring the iOS app's LoadingIndicators.swift. They are drawn with the same 4x4 Bayer
+ * thresholds as the covers (resources/js/lib/dither.ts), so a loading state looks like the picture it stands in for.
+ */
+
+/* The loading mark: a 4x4 block whose cells switch on in Bayer threshold order, then drain in the same order. */
+.dither-loader {
+    display: inline-grid;
+    flex-shrink: 0;
+    grid-template-columns: repeat(4, 1fr);
+    gap: max(1px, calc(var(--dither-size, 2rem) * 0.035));
+    width: var(--dither-size, 2rem);
+    height: var(--dither-size, 2rem);
+    color: var(--color-accent);
+}
+
+/* A cell is lit for half the cycle, starting when the ramp reaches its threshold `--t` (0 to 1). */
+.dither-loader > i {
+    background-color: currentColor;
+    opacity: 0.14;
+    animation: dither-cell 1.7s step-end infinite;
+    animation-delay: calc(var(--t) * 0.85s);
+}
+
+/* Thresholds (n + 0.5) / 16 for the matrix 0 8 2 10 / 12 4 14 6 / 3 11 1 9 / 15 7 13 5. */
+.dither-loader > i:nth-child(1) {
+    --t: 0.03125;
+}
+.dither-loader > i:nth-child(2) {
+    --t: 0.53125;
+}
+.dither-loader > i:nth-child(3) {
+    --t: 0.15625;
+}
+.dither-loader > i:nth-child(4) {
+    --t: 0.65625;
+}
+.dither-loader > i:nth-child(5) {
+    --t: 0.78125;
+}
+.dither-loader > i:nth-child(6) {
+    --t: 0.28125;
+}
+.dither-loader > i:nth-child(7) {
+    --t: 0.90625;
+}
+.dither-loader > i:nth-child(8) {
+    --t: 0.40625;
+}
+.dither-loader > i:nth-child(9) {
+    --t: 0.21875;
+}
+.dither-loader > i:nth-child(10) {
+    --t: 0.71875;
+}
+.dither-loader > i:nth-child(11) {
+    --t: 0.09375;
+}
+.dither-loader > i:nth-child(12) {
+    --t: 0.59375;
+}
+.dither-loader > i:nth-child(13) {
+    --t: 0.96875;
+}
+.dither-loader > i:nth-child(14) {
+    --t: 0.46875;
+}
+.dither-loader > i:nth-child(15) {
+    --t: 0.84375;
+}
+.dither-loader > i:nth-child(16) {
+    --t: 0.34375;
+}
+
+@keyframes dither-cell {
+    0% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.14;
+    }
+}
+
+/* Where a cover will be: a flat 50% dither of the brand tint, breathing while the picture is on its way. */
+.dither-placeholder {
+    background-color: var(--color-surface);
+    --dither-ink: color-mix(in srgb, var(--color-accent) 20%, transparent);
+    background-image: conic-gradient(var(--dither-ink) 25%, transparent 0 50%, var(--dither-ink) 0 75%, transparent 0);
+    background-size: 4px 4px;
+}
+
+.dither-pulse {
+    animation: dither-pulse 1.7s ease-in-out infinite;
+}
+
+@keyframes dither-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+/* Shown by app.html until the first page has rendered; see #boot there. */
+#boot {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+}
+
+body:has(#app > *) #boot {
+    display: none;
+}
+
+/* Motion is information here, not decoration, so every loading state has a still form: a held 50% dither. */
+@media (prefers-reduced-motion: reduce) {
+    .dither-loader > i {
+        animation: none;
+    }
+
+    .dither-loader > i:is(:nth-child(1), :nth-child(3), :nth-child(6), :nth-child(8)),
+    .dither-loader > i:is(:nth-child(9), :nth-child(11), :nth-child(14), :nth-child(16)) {
+        opacity: 1;
+    }
+
+    .dither-pulse,
+    .eq-bar-1,
+    .eq-bar-2,
+    .eq-bar-3 {
+        animation: none;
+    }
 }

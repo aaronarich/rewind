@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { thumbnailSrc } from '../lib/dither';
 import { useArtworkLightbox } from './ArtworkLightbox';
 import DitheredImage from './DitheredImage';
 
@@ -68,11 +69,6 @@ function useCursorPreview(src: string | null) {
     return { preview, close, handlers: { onPointerEnter: track, onPointerMove: track, onPointerLeave: close } };
 }
 
-// Spotify serves each cover at several sizes behind one id; thumbnails only need the 300px one, not the 640px default.
-function thumbnail(src: string): string {
-    return src.replace('i.scdn.co/image/ab67616d0000b273', 'i.scdn.co/image/ab67616d00001e02');
-}
-
 export default function TrackArtwork({
     src,
     alt,
@@ -105,7 +101,7 @@ export default function TrackArtwork({
                     {...handlers}
                 >
                     <DitheredImage
-                        src={thumbnail(src)}
+                        src={thumbnailSrc(src)}
                         alt=""
                         pixels={size === 'lg' ? 56 : 32}
                         reveal={false}
