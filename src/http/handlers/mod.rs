@@ -14,4 +14,5 @@ pub mod public_api;
 pub mod settings;
 pub mod spotify_connections;
 pub mod tracks;
+pub mod transfer;
 pub mod welcome;

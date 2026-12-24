@@ -1,5 +1,5 @@
 use app::jobs::SnapshotLibrary;
-use app::models::{LibrarySnapshot, SnapshotItem, SnapshotPlaylist, SpotifyConnection, User};
+use app::models::{ApiToken, LibrarySnapshot, SnapshotItem, SnapshotPlaylist, SpotifyConnection, User};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::queue;
@@ -183,6 +183,54 @@ async fn starting_a_snapshot_needs_library_access_and_runs_one_at_a_time(app: Ap
         .await
         .assert_redirect_to("/library");
     queue.assert_pushed_times::<SnapshotLibrary>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_transfer_api_serves_only_the_token_owners_finished_snapshot(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let (_, token) = ApiToken::generate_for(&owner, "Phone").await?;
+    let (_, other_token) = ApiToken::generate_for(&other, "Phone").await?;
+
+    let snapshot = create!(LibrarySnapshot {
+        user_id: owner.id,
+        status: LibrarySnapshot::COMPLETE,
+    })
+    .await?;
+    for (position, name) in ["One", "Two"].into_iter().enumerate() {
+        create!(SnapshotItem {
+            library_snapshot_id: snapshot.id,
+            kind: SnapshotItem::SAVED_TRACK,
+            position: position as i64,
+            name,
+        })
+        .await?;
+    }
+
+    app.get("/api/transfer").await.assert_unauthorized();
+    app.get("/api/transfer").token(&other_token).await.assert_not_found();
+
+    app.get("/api/transfer").token(&token).await.assert_ok();
+
+    let first = app
+        .get("/api/transfer/items?limit=1")
+        .token(&token)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(first["items"][0]["name"], "One");
+    assert_eq!(first["has_more"], true);
+
+    let next = app
+        .get(format!("/api/transfer/items?after_id={}", first["next_after_id"]))
+        .token(&token)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(next["items"][0]["name"], "Two");
+    assert_eq!(next["has_more"], false);
 
     Ok(())
 }
