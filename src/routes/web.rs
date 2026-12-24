@@ -3,8 +3,8 @@ use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    albums, api_tokens, artists, auth, dashboard, history, listens, profile_visibility, profiles, settings,
-    spotify_connections, tracks, welcome,
+    albums, api_tokens, artists, auth, dashboard, history, library_snapshots, listens, profile_visibility, profiles,
+    settings, spotify_connections, tracks, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -37,6 +37,12 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard", dashboard::show);
         route.get("/history", history::index);
         route.delete("/listens/{listen}", listens::destroy);
+
+        route.get("/library", library_snapshots::show);
+        route
+            .post("/library/snapshot", library_snapshots::store)
+            .middleware(Throttle::per_minute(3).bucket("library-snapshot"));
+        route.delete("/library/snapshot", library_snapshots::destroy);
 
         route.get("/settings", settings::show);
         route.patch("/settings/visibility", profile_visibility::update);

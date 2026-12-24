@@ -9,8 +9,8 @@ use crate::config::services::Spotify;
 
 const SPOTIFY_AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
-const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
-const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private";
+pub(crate) const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
+const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private playlist-read-collaborative user-library-read user-follow-read";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpotifyError {
@@ -526,7 +526,7 @@ fn check_token_status(response: &client::Response) -> Result<(), SpotifyError> {
     Err(SpotifyError::ApiStatus(status))
 }
 
-fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
+pub(crate) fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
     if response.successful() {
         return Ok(());
     }
@@ -539,7 +539,7 @@ fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
     }
 }
 
-fn classify_client_error(error: ClientError) -> SpotifyError {
+pub(crate) fn classify_client_error(error: ClientError) -> SpotifyError {
     match error {
         ClientError::Connection(_) => SpotifyError::Network,
         ClientError::Status(response) => match response.status().as_u16() {

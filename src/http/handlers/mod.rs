@@ -4,6 +4,7 @@ pub mod artists;
 pub mod auth;
 pub mod dashboard;
 pub mod history;
+pub mod library_snapshots;
 pub mod listenbrainz;
 pub mod listens;
 pub mod mcp;

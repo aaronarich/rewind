@@ -35,6 +35,10 @@ impl SpotifyConnection {
             .is_some_and(|scopes| scopes.split_whitespace().any(|s| s == scope))
     }
 
+    pub fn has_library_scopes(&self) -> bool {
+        self.has_scope("user-library-read") && self.has_scope("user-follow-read")
+    }
+
     pub fn has_playlist_scopes(&self) -> bool {
         self.has_scope("playlist-modify-private") && self.has_scope("playlist-modify-public")
     }
