@@ -9,8 +9,8 @@ use crate::config::services::Spotify;
 
 const SPOTIFY_AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
-const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
-const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private";
+pub(crate) const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
+const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private playlist-read-collaborative user-library-read user-follow-read user-library-modify user-follow-modify";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpotifyError {
@@ -79,10 +79,16 @@ pub struct SpotifyPlaylist {
     pub public: Option<bool>,
     pub uri: String,
     pub external_urls: Option<SpotifyExternalUrls>,
+    // Spotify renamed `tracks` to `items` in February 2026 and older apps may still receive the former...
+    pub items: Option<SpotifyPlaylistTracksRef>,
     pub tracks: Option<SpotifyPlaylistTracksRef>,
 }
 
 impl SpotifyPlaylist {
+    pub fn track_count(&self) -> Option<u64> {
+        self.items.as_ref().or(self.tracks.as_ref()).map(|list| list.total)
+    }
+
     pub fn spotify_url(&self) -> Option<&str> {
         self.external_urls.as_ref().and_then(|urls| urls.spotify.as_deref())
     }
@@ -353,7 +359,7 @@ pub async fn album_tracks(access_token: &str, album_id: &str) -> Result<Vec<Spot
 }
 
 pub async fn search_tracks(access_token: &str, query: &str, limit: usize) -> Result<Vec<SpotifyTrack>, SpotifyError> {
-    let limit = limit.clamp(1, 20).to_string();
+    let limit = limit.clamp(1, 10).to_string();
     let response = client::get(format!("{SPOTIFY_API_BASE}/search"))
         .token(access_token)
         .accept_json()
@@ -370,19 +376,17 @@ pub async fn search_tracks(access_token: &str, query: &str, limit: usize) -> Res
 
 pub async fn create_playlist(
     access_token: &str,
-    spotify_user_id: &str,
     name: &str,
     description: Option<&str>,
     public: bool,
 ) -> Result<SpotifyPlaylist, SpotifyError> {
-    let encoded_user = percent_encode(spotify_user_id);
     let body = serde_json::json!({
         "name": name,
         "description": description.unwrap_or(""),
         "public": public,
     });
 
-    let response = client::post(format!("{SPOTIFY_API_BASE}/users/{encoded_user}/playlists"))
+    let response = client::post(format!("{SPOTIFY_API_BASE}/me/playlists"))
         .token(access_token)
         .accept_json()
         .json(body)
@@ -408,7 +412,7 @@ pub async fn add_tracks_to_playlist(
 
     // Spotify accepts at most 100 track URIs per request.
     for chunk in uris.chunks(100) {
-        let response = client::post(format!("{SPOTIFY_API_BASE}/playlists/{encoded_id}/tracks"))
+        let response = client::post(format!("{SPOTIFY_API_BASE}/playlists/{encoded_id}/items"))
             .token(access_token)
             .accept_json()
             .json(serde_json::json!({ "uris": chunk }))
@@ -526,7 +530,7 @@ fn check_token_status(response: &client::Response) -> Result<(), SpotifyError> {
     Err(SpotifyError::ApiStatus(status))
 }
 
-fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
+pub(crate) fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
     if response.successful() {
         return Ok(());
     }
@@ -539,7 +543,7 @@ fn check_api_status(response: &client::Response) -> Result<(), SpotifyError> {
     }
 }
 
-fn classify_client_error(error: ClientError) -> SpotifyError {
+pub(crate) fn classify_client_error(error: ClientError) -> SpotifyError {
     match error {
         ClientError::Connection(_) => SpotifyError::Network,
         ClientError::Status(response) => match response.status().as_u16() {

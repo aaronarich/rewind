@@ -17,6 +17,9 @@ pub struct Spotify {
     /// The most catalogue requests (album searches and track lists) the backfills may make in one UTC day.
     #[env("SPOTIFY_CATALOG_DAILY_LIMIT", default = 600)]
     pub catalog_daily_limit: i64,
+    /// The pause before each request of a library upload, to stay clear of Spotify's unpublished rate limit.
+    #[env("SPOTIFY_TRANSFER_INTERVAL_MS", default = 1000)]
+    pub transfer_interval_ms: i64,
 }
 
 impl Spotify {

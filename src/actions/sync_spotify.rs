@@ -92,9 +92,18 @@ async fn record_failure(mut connection: SpotifyConnection, failure: SyncFailure)
     }
 }
 
-enum SyncFailure {
+pub(crate) enum SyncFailure {
     Spotify(SpotifyError),
     Internal(laravel::Error),
+}
+
+impl From<SyncFailure> for laravel::Error {
+    fn from(failure: SyncFailure) -> Self {
+        match failure {
+            SyncFailure::Spotify(error) => error.into(),
+            SyncFailure::Internal(error) => error,
+        }
+    }
 }
 
 impl From<SpotifyError> for SyncFailure {
@@ -169,7 +178,10 @@ async fn run_poll(connection: &mut SpotifyConnection, config: &Spotify) -> Resul
     Ok(())
 }
 
-async fn refresh_token_if_expiring(connection: &mut SpotifyConnection, config: &Spotify) -> Result<(), SyncFailure> {
+pub(crate) async fn refresh_token_if_expiring(
+    connection: &mut SpotifyConnection,
+    config: &Spotify,
+) -> Result<(), SyncFailure> {
     if connection.expires_at <= laravel::now().timestamp().plus(2.minutes()) {
         refresh_token_in_place(connection, config).await?;
     }

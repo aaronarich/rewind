@@ -645,7 +645,7 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "query": { "type": "string", "description": "Spotify search query (e.g. 'artist:\"Radiohead\" track:\"Reckoner\"' or free text)." },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Maximum tracks to return (default 10)." }
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 10, "description": "Maximum tracks to return (default 10)." }
                 },
                 "required": ["query"],
                 "additionalProperties": false

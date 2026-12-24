@@ -35,6 +35,15 @@ impl SpotifyConnection {
             .is_some_and(|scopes| scopes.split_whitespace().any(|s| s == scope))
     }
 
+    pub fn has_library_scopes(&self) -> bool {
+        self.has_scope("user-library-read") && self.has_scope("user-follow-read")
+    }
+
+    /// Whether an uploaded library can be saved to this account.
+    pub fn has_library_write_scopes(&self) -> bool {
+        self.has_scope("user-library-modify") && self.has_scope("user-follow-modify") && self.has_playlist_scopes()
+    }
+
     pub fn has_playlist_scopes(&self) -> bool {
         self.has_scope("playlist-modify-private") && self.has_scope("playlist-modify-public")
     }

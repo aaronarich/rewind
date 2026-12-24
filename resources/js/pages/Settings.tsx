@@ -1,6 +1,6 @@
 import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { BUTTON_PRIMARY, Button, TagButton } from '../components/Controls';
+import { BUTTON_PRIMARY, Button, TagButton, TagLink } from '../components/Controls';
 import { EmptyBand } from '../components/Dither';
 import SectionBand from '../components/SectionBand';
 import AppLayout from '../layouts/AppLayout';
@@ -254,6 +254,12 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
                                 </span>
                             )}
                         </div>
+
+                        {spotify.connected && (
+                            <TagLink href="/library" className="self-start">
+                                Move your library →
+                            </TagLink>
+                        )}
 
                         {spotify.connected && (
                             <div className="grid border border-rule bg-surface text-xs sm:grid-cols-2 sm:divide-x sm:divide-rule">
