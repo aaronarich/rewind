@@ -26,7 +26,11 @@ impl SnapshotLibrary {
 
     async fn failed(self, _error: &laravel::Error) -> laravel::Result<()> {
         if let Some(mut snapshot) = LibrarySnapshot::find(self.snapshot_id).await? {
-            fail(&mut snapshot, "The snapshot stopped unexpectedly. Check the server logs.").await?;
+            fail(
+                &mut snapshot,
+                "The snapshot stopped unexpectedly. Check the server logs.",
+            )
+            .await?;
         }
 
         Ok(())

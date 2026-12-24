@@ -79,10 +79,16 @@ pub struct SpotifyPlaylist {
     pub public: Option<bool>,
     pub uri: String,
     pub external_urls: Option<SpotifyExternalUrls>,
+    // Spotify renamed `tracks` to `items` in February 2026 and older apps may still receive the former...
+    pub items: Option<SpotifyPlaylistTracksRef>,
     pub tracks: Option<SpotifyPlaylistTracksRef>,
 }
 
 impl SpotifyPlaylist {
+    pub fn track_count(&self) -> Option<u64> {
+        self.items.as_ref().or(self.tracks.as_ref()).map(|list| list.total)
+    }
+
     pub fn spotify_url(&self) -> Option<&str> {
         self.external_urls.as_ref().and_then(|urls| urls.spotify.as_deref())
     }
@@ -353,7 +359,7 @@ pub async fn album_tracks(access_token: &str, album_id: &str) -> Result<Vec<Spot
 }
 
 pub async fn search_tracks(access_token: &str, query: &str, limit: usize) -> Result<Vec<SpotifyTrack>, SpotifyError> {
-    let limit = limit.clamp(1, 20).to_string();
+    let limit = limit.clamp(1, 10).to_string();
     let response = client::get(format!("{SPOTIFY_API_BASE}/search"))
         .token(access_token)
         .accept_json()
@@ -370,19 +376,17 @@ pub async fn search_tracks(access_token: &str, query: &str, limit: usize) -> Res
 
 pub async fn create_playlist(
     access_token: &str,
-    spotify_user_id: &str,
     name: &str,
     description: Option<&str>,
     public: bool,
 ) -> Result<SpotifyPlaylist, SpotifyError> {
-    let encoded_user = percent_encode(spotify_user_id);
     let body = serde_json::json!({
         "name": name,
         "description": description.unwrap_or(""),
         "public": public,
     });
 
-    let response = client::post(format!("{SPOTIFY_API_BASE}/users/{encoded_user}/playlists"))
+    let response = client::post(format!("{SPOTIFY_API_BASE}/me/playlists"))
         .token(access_token)
         .accept_json()
         .json(body)
@@ -408,7 +412,7 @@ pub async fn add_tracks_to_playlist(
 
     // Spotify accepts at most 100 track URIs per request.
     for chunk in uris.chunks(100) {
-        let response = client::post(format!("{SPOTIFY_API_BASE}/playlists/{encoded_id}/tracks"))
+        let response = client::post(format!("{SPOTIFY_API_BASE}/playlists/{encoded_id}/items"))
             .token(access_token)
             .accept_json()
             .json(serde_json::json!({ "uris": chunk }))

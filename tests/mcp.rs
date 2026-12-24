@@ -392,7 +392,7 @@ async fn mcp_creates_spotify_playlist_resolving_history_ids_and_searching_fallba
             }),
         )
         .with(
-            "api.spotify.com/v1/users/spotify-aaron/playlists",
+            "api.spotify.com/v1/me/playlists",
             json!({
                 "id": "playlist-dec-1",
                 "name": "Decembers Through the Years",
@@ -405,7 +405,7 @@ async fn mcp_creates_spotify_playlist_resolving_history_ids_and_searching_fallba
             }),
         )
         .with(
-            "api.spotify.com/v1/playlists/playlist-dec-1/tracks",
+            "api.spotify.com/v1/playlists/playlist-dec-1/items",
             json!({ "snapshot_id": "snap-1" }),
         );
 
@@ -469,7 +469,7 @@ async fn mcp_chunks_large_playlists_into_batches_of_100(app: Application) -> lar
 
     let http = client::fake()
         .with(
-            "api.spotify.com/v1/users/spotify-u2/playlists",
+            "api.spotify.com/v1/me/playlists",
             json!({
                 "id": "playlist-big",
                 "name": "Big Playlist",
@@ -479,7 +479,7 @@ async fn mcp_chunks_large_playlists_into_batches_of_100(app: Application) -> lar
             }),
         )
         .with(
-            "api.spotify.com/v1/playlists/playlist-big/tracks",
+            "api.spotify.com/v1/playlists/playlist-big/items",
             json!({ "snapshot_id": "snap-chunk" }),
         );
 
@@ -540,7 +540,7 @@ async fn mcp_reports_clear_error_when_spotify_missing_or_lacking_playlist_scopes
     .await?;
 
     let _http = client::fake().with(
-        "api.spotify.com/v1/users/spotify-old/playlists",
+        "api.spotify.com/v1/me/playlists",
         client::response().status(403).json(json!({
             "error": { "status": 403, "message": "Insufficient client scope" }
         })),
@@ -591,12 +591,12 @@ async fn mcp_lists_and_appends_to_spotify_playlists(app: Application) -> laravel
                     "public": false,
                     "uri": "spotify:playlist:pl-existing",
                     "external_urls": { "spotify": "https://open.spotify.com/playlist/pl-existing" },
-                    "tracks": { "total": 12 }
+                    "items": { "total": 12 }
                 }]
             }),
         )
         .with(
-            "api.spotify.com/v1/playlists/pl-existing/tracks",
+            "api.spotify.com/v1/playlists/pl-existing/items",
             json!({ "snapshot_id": "snap-2" }),
         );
 

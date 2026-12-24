@@ -619,22 +619,6 @@ pub async fn create_spotify_playlist(
 
     let mut connection = require_spotify_connection(user_id, config).await?;
 
-    let spotify_user_id = match connection.spotify_user_id.clone().filter(|id| !id.is_empty()) {
-        Some(id) => id,
-        None => {
-            let profile = run_with_fresh_token(&mut connection, config, |token| async move {
-                spotify::current_user_profile(&token).await
-            })
-            .await?;
-            let id = profile.id.clone();
-            let _ = update!(connection {
-                spotify_user_id: Some(id.clone()),
-            })
-            .await;
-            id
-        }
-    };
-
     let requested_count = input.tracks.len();
     let (added_tracks, unmatched_tracks) = resolve_tracks(user_id, &mut connection, config, input.tracks).await?;
 
@@ -642,10 +626,9 @@ pub async fn create_spotify_playlist(
     let desc_owned = description.clone();
     let public = input.public;
     let playlist = run_with_fresh_token(&mut connection, config, |token| {
-        let user_id = spotify_user_id.clone();
         let name = name_owned.clone();
         let desc = desc_owned.clone();
-        async move { spotify::create_playlist(&token, &user_id, &name, desc.as_deref(), public).await }
+        async move { spotify::create_playlist(&token, &name, desc.as_deref(), public).await }
     })
     .await?;
 
@@ -960,7 +943,7 @@ fn now_playing_summary(np: NowPlaying) -> NowPlayingSummary {
 fn playlist_to_summary(playlist: SpotifyPlaylist) -> SpotifyPlaylistSummary {
     SpotifyPlaylistSummary {
         url: playlist.spotify_url().map(ToOwned::to_owned),
-        track_count: playlist.tracks.map(|t| t.total),
+        track_count: playlist.track_count(),
         id: playlist.id,
         name: playlist.name,
         description: playlist.description,
