@@ -1,4 +1,4 @@
-//! The library snapshot as JSON, for the iOS app to match and add to Apple Music.
+//! The Spotify library snapshot as JSON, for the iOS app to match and add to Apple Music.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
@@ -101,7 +101,9 @@ pub async fn items(
 
 async fn completed_snapshot(user_id: i64) -> laravel::Result<LibrarySnapshot> {
     LibrarySnapshot::first_where(
-        LibrarySnapshot::user_id.eq(user_id) & LibrarySnapshot::status.eq(LibrarySnapshot::COMPLETE),
+        LibrarySnapshot::user_id.eq(user_id)
+            & LibrarySnapshot::source.eq(LibrarySnapshot::SPOTIFY)
+            & LibrarySnapshot::status.eq(LibrarySnapshot::COMPLETE),
     )
     .await?
     .ok_or_else(|| laravel::abort(404))

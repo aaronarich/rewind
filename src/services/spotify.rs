@@ -10,7 +10,7 @@ use crate::config::services::Spotify;
 const SPOTIFY_AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 pub(crate) const SPOTIFY_API_BASE: &str = "https://api.spotify.com/v1";
-const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private playlist-read-collaborative user-library-read user-follow-read";
+const SPOTIFY_SCOPES: &str = "user-read-recently-played user-read-currently-playing playlist-modify-private playlist-modify-public playlist-read-private playlist-read-collaborative user-library-read user-follow-read user-library-modify user-follow-modify";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpotifyError {

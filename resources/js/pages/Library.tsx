@@ -1,5 +1,6 @@
 import { Head, router, usePoll } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import AppleUpload, { type AppleUploadProps } from '../components/AppleUpload';
 import { BUTTON_PRIMARY, BandHeading, Button, MetricGrid } from '../components/Controls';
 import { DitherLoader, EmptyBand } from '../components/Dither';
 import { PagedSection } from '../components/Paging';
@@ -9,13 +10,24 @@ import AppLayout from '../layouts/AppLayout';
 interface Props {
     connected: boolean;
     has_scopes: boolean;
+    can_add: boolean;
     running: boolean;
+    apple: AppleUploadProps | null;
     snapshot: { status: string; error: string | null; completed_at: string | null } | null;
     counts: { kind: string; total: number; without_isrc: number }[];
     playlists: { id: number; name: string; readable: boolean; reported_total: number; copied: number }[];
 }
 
-export default function Library({ connected, has_scopes, running, snapshot, counts, playlists }: Props) {
+export default function Library({
+    connected,
+    has_scopes,
+    can_add,
+    running,
+    apple,
+    snapshot,
+    counts,
+    playlists,
+}: Props) {
     const [busy, setBusy] = useState<'take' | 'discard' | null>(null);
     const during = (action: 'take' | 'discard') => ({
         preserveScroll: true,
@@ -24,13 +36,14 @@ export default function Library({ connected, has_scopes, running, snapshot, coun
     });
 
     const { start, stop } = usePoll(3_000, {}, { autoStart: false });
+    const polling = running || (apple?.working ?? false);
     useEffect(() => {
-        if (running) {
+        if (polling) {
             start();
         }
 
         return stop;
-    }, [running]);
+    }, [polling]);
 
     const count = (kind: string) => counts.find((row) => row.kind === kind)?.total ?? 0;
     const withoutIsrc = counts.reduce((sum, row) => sum + row.without_isrc, 0);
@@ -41,10 +54,12 @@ export default function Library({ connected, has_scopes, running, snapshot, coun
             <Head title="Library transfer | Rewind" />
 
             <div className="border-b border-rule bg-paper px-4 py-3 text-sm text-ink sm:px-5">
-                Step 1 of your library transfer: copy your Spotify library into Rewind. Nothing on Spotify changes.
+                Move your library between Spotify and Apple Music. Rewind holds a copy on the way, which you can discard
+                when you are done.
             </div>
 
-            <SectionBand label="Snapshot" last={!complete}>
+            <SectionBand label="From Spotify" fill={false}>
+                <BandHeading title="Spotify to Apple Music" />
                 <div className="flex flex-col items-start gap-4 p-5 sm:p-6">
                     {running ? (
                         <p className="flex items-center gap-3 text-sm text-ink">
@@ -55,7 +70,7 @@ export default function Library({ connected, has_scopes, running, snapshot, coun
                         <p className="max-w-prose text-sm text-ink-muted">
                             {complete && snapshot?.completed_at
                                 ? `Copied ${new Date(snapshot.completed_at).toLocaleString()}. Taking a new one replaces it.`
-                                : 'Saved songs, saved albums, followed artists and your playlists.'}
+                                : 'First copy your saved songs, albums, followed artists and playlists here. Nothing on Spotify changes. Then add them to Apple Music from the Rewind app on your iPhone, under Settings.'}
                         </p>
                     )}
 
@@ -104,7 +119,7 @@ export default function Library({ connected, has_scopes, running, snapshot, coun
                         />
                     </SectionBand>
 
-                    <SectionBand label="Playlists" last>
+                    <SectionBand label="Playlists">
                         <BandHeading
                             title="Playlists"
                             note={
@@ -141,6 +156,8 @@ export default function Library({ connected, has_scopes, running, snapshot, coun
                     </SectionBand>
                 </>
             )}
+
+            <AppleUpload upload={apple} canAdd={can_add} />
         </>
     );
 }

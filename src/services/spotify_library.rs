@@ -1,6 +1,7 @@
-//! The read-only Spotify endpoints a library snapshot is built from.
+//! The Spotify library endpoints a transfer reads from and writes to.
 
 use laravel::http::client;
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::services::spotify::{SPOTIFY_API_BASE, SpotifyError, check_api_status, classify_client_error};
@@ -53,6 +54,42 @@ async fn get(access_token: &str, path: &str, query: &[(&str, String)]) -> Result
     check_api_status(&response)?;
 
     response.json().map_err(|_| SpotifyError::Decode)
+}
+
+/// The most URIs Spotify accepts in one save.
+pub const SAVE_LIMIT: usize = 40;
+
+/// Saves tracks and albums, and follows artists.
+pub async fn save(access_token: &str, uris: &[String]) -> Result<(), SpotifyError> {
+    let response = client::put(format!("{SPOTIFY_API_BASE}/me/library"))
+        .token(access_token)
+        .accept_json()
+        .query([("uris", uris.join(",").as_str())])
+        .await
+        .map_err(classify_client_error)?;
+
+    check_api_status(&response)
+}
+
+#[derive(Deserialize)]
+pub struct FoundArtist {
+    pub id: String,
+    pub name: String,
+}
+
+pub async fn search_artists(access_token: &str, query: &str) -> Result<Vec<FoundArtist>, SpotifyError> {
+    let body = get(
+        access_token,
+        "/search",
+        &[
+            ("q", query.to_owned()),
+            ("type", "artist".to_owned()),
+            ("limit", "10".to_owned()),
+        ],
+    )
+    .await?;
+
+    serde_json::from_value(body["artists"]["items"].clone()).map_err(|_| SpotifyError::Decode)
 }
 
 fn to_page(body: &Value) -> Page {

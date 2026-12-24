@@ -1,5 +1,8 @@
 pub mod albums;
 pub mod api_tokens;
+pub mod apple_snapshot_additions;
+pub mod apple_snapshot_matches;
+pub mod apple_snapshots;
 pub mod artists;
 pub mod auth;
 pub mod dashboard;
@@ -15,4 +18,7 @@ pub mod settings;
 pub mod spotify_connections;
 pub mod tracks;
 pub mod transfer;
+pub mod transfer_upload_batches;
+pub mod transfer_upload_completions;
+pub mod transfer_uploads;
 pub mod welcome;

@@ -257,7 +257,7 @@ export default function Settings({ tokens, spotify, endpoints, public_profile }:
 
                         {spotify.connected && (
                             <TagLink href="/library" className="self-start">
-                                Copy your library →
+                                Move your library →
                             </TagLink>
                         )}
 
