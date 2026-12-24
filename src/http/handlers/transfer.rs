@@ -20,6 +20,7 @@ pub struct TransferItemsQuery {
 #[derive(Serialize)]
 struct Playlist {
     id: i64,
+    external_id: String,
     name: String,
     description: Option<String>,
     readable: bool,
@@ -47,6 +48,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<J
         .into_iter()
         .map(|playlist| Playlist {
             id: playlist.id,
+            external_id: playlist.external_id,
             name: playlist.name,
             description: playlist.description,
             readable: playlist.readable,
