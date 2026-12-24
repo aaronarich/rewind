@@ -21,6 +21,10 @@ Rewind gives you full ownership of your listening history without relying on Las
 - **Album Artwork:**
   - `rewind:backfill-artwork` finds cover art for listens that have none (Cover Art Archive first, then iTunes), caches the images on the `public` disk under `/storage/artwork`, and is safe to stop and re-run.
   - A nightly job keeps newly scrobbled albums filled in and retries albums with no artwork after 30 days.
+- **Library Transfer (`/library`):** moves saved songs, albums, artists and playlists between Spotify and Apple Music, in either direction.
+  - Spotify to Apple Music: take a snapshot on the web, then add it from the iPhone app (Settings, Copy Spotify Library).
+  - Apple Music to Spotify: send the library from the iPhone app (Settings, Send Apple Music Library), then find and add it on the web.
+  - Needs the queue worker, a Spotify connection with library permissions (reconnect once if you linked Spotify earlier), an API token in the [iPhone app](https://github.com/aaronarich/rewind-ios), and Sync Library turned on in Apple Music.
 - **Public Personal Website JSON API (CORS-enabled, `Cache-Control: public, max-age=30`):**
   - `GET /api/users/{username}/now-playing`
   - `GET /api/users/{username}/recent?limit=20&page=1`
