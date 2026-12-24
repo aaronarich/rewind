@@ -25,7 +25,15 @@ const KINDS: Record<string, string> = {
     followed_artist: 'Artist',
 };
 
-export default function AppleUpload({ upload, canAdd }: { upload: AppleUploadProps | null; canAdd: boolean }) {
+export default function AppleUpload({
+    upload,
+    canAdd,
+    connected,
+}: {
+    upload: AppleUploadProps | null;
+    canAdd: boolean;
+    connected: boolean;
+}) {
     const [busy, setBusy] = useState<'matches' | 'additions' | 'discard' | null>(null);
     const during = (action: 'matches' | 'additions' | 'discard') => ({
         preserveScroll: true,
@@ -110,7 +118,7 @@ export default function AppleUpload({ upload, canAdd }: { upload: AppleUploadPro
 
                     {!canAdd ? (
                         <a href="/connections/spotify/redirect" className={`border border-rule ${BUTTON_PRIMARY}`}>
-                            Reconnect Spotify to allow adding to your library
+                            {connected ? 'Reconnect Spotify to allow adding to your library' : 'Connect Spotify'}
                         </a>
                     ) : (
                         !working &&
@@ -143,6 +151,11 @@ export default function AppleUpload({ upload, canAdd }: { upload: AppleUploadPro
                     >
                         Discard upload
                     </Button>
+                    {added > 0 && (
+                        <p className="max-w-prose text-xs text-ink-muted">
+                            Discarding also forgets what was added, so a later upload would add it all again.
+                        </p>
+                    )}
                 </div>
             </SectionBand>
 

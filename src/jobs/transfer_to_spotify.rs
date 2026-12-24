@@ -12,7 +12,7 @@ pub struct TransferToSpotify {
     pub snapshot_id: i64,
 }
 
-#[job(timeout = 30.minutes(), retry_for = 7.days(), max_errors = 3, backoff = 1.minutes())]
+#[job(timeout = 30.minutes(), retry_for = 7.days(), max_errors = 10, backoff = 1.minutes())]
 impl TransferToSpotify {
     pub async fn handle(self, attempt: &Attempt) -> laravel::Result<()> {
         let Some(mut snapshot) = LibrarySnapshot::find(self.snapshot_id).await? else {

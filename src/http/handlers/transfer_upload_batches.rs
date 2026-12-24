@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::model::{create, row};
@@ -66,13 +68,17 @@ pub async fn store(
         };
 
         // A batch the phone sends again, having missed the reply, replaces itself.
+        let mut positions: HashMap<&str, Vec<i64>> = HashMap::new();
         for item in &batch.items {
+            positions.entry(&item.kind).or_default().push(item.position);
+        }
+        for (kind, positions) in positions {
             SnapshotItem::query()
                 .filter(
                     SnapshotItem::library_snapshot_id.eq(upload.id)
-                        & SnapshotItem::kind.eq(item.kind.clone())
+                        & SnapshotItem::kind.eq(kind)
                         & SnapshotItem::snapshot_playlist_id.eq(playlist_id)
-                        & SnapshotItem::position.eq(item.position),
+                        & SnapshotItem::position.is_in(positions),
                 )
                 .delete()
                 .await?;

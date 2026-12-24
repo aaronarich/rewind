@@ -400,6 +400,35 @@ async fn a_refusal_from_spotify_stops_and_asks_to_reconnect(app: Application) ->
 }
 
 #[laravel::test(app = app_with_spotify)]
+async fn a_new_upload_waits_while_the_last_one_is_still_being_added(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let user = User::factory().create().await?;
+    connect(&user, SCOPES).await?;
+    let (_, token) = ApiToken::generate_for(&user, "Phone").await?;
+    let _http = fake_spotify();
+    let first = upload(&app, &token, two_playlist_songs()).await;
+    app.post("/library/apple/matches").acting_as(&user).await;
+    app.job(TransferToSpotify { snapshot_id: first })
+        .await
+        .assert_succeeded();
+    app.post("/library/apple/additions").acting_as(&user).await;
+
+    let next = app.post("/api/transfer/uploads").token(&token).await.assert_ok().json()["snapshot_id"]
+        .as_i64()
+        .unwrap();
+    let completion = format!("/api/transfer/uploads/{next}/completion");
+    app.post(&completion).token(&token).await.assert_status(409);
+    assert!(LibrarySnapshot::find(first).await?.is_some());
+
+    app.job(TransferToSpotify { snapshot_id: first })
+        .await
+        .assert_succeeded();
+    app.post(&completion).token(&token).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_spotify)]
 async fn adding_needs_permission_to_change_the_library(app: Application) -> laravel::Result<()> {
     let queue = queue::fake();
     let user = User::factory().create().await?;

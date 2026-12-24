@@ -157,7 +157,7 @@ export default function Library({
                 </>
             )}
 
-            <AppleUpload upload={apple} canAdd={can_add} />
+            <AppleUpload upload={apple} canAdd={can_add} connected={connected} />
         </>
     );
 }
